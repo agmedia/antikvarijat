@@ -11,6 +11,7 @@ use App\Models\Front\Catalog\Product;
 use App\Models\Front\Catalog\Publisher;
 use App\Http\Controllers\Controller;
 use App\Services\ProductRecommendationService;
+use App\Support\CatalogFacetCache;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -458,38 +459,42 @@ class FilterController extends Controller
         $this->applyRequestedLocale($request);
 
         if ($request->has('params')) {
-            $params = $request->input('params');
+            $validated = $request->validate(['params' => 'present|array']);
+            $params = array_merge([
+                'ids' => '', 'group' => '', 'cat' => '', 'subcat' => '',
+                'author' => '', 'publisher' => '', 'search_author' => '', 'search_publisher' => '',
+            ], $validated['params']);
 
-            // Bazni upit
-            $builder = (new Author())
-                ->filter($params)           // tvoja postojeća logika (status, search_author, itd.)
-                ->basicData()               // ako postoji; možeš maknuti ako nema
-                ->withCount(['products as products_count' => function ($q) use ($params) {
-                    $q->where('status', 1)->where('quantity', '>', 0);
+            return response()->json(app(CatalogFacetCache::class)->remember('authors', $params, function () use ($params) {
+                // Bazni upit
+                $builder = (new Author())
+                    ->filter($params)           // tvoja postojeća logika (status, search_author, itd.)
+                    ->basicData()               // ako postoji; možeš maknuti ako nema
+                    ->withCount(['products as products_count' => function ($q) use ($params) {
+                        $q->where('status', 1)->where('quantity', '>', 0);
 
-                    // Filtriraj na kontekst kategorije/podkategorije
-                    if (!empty($params['subcat'])) {
-                        $q->whereHas('categories', fn($w) => $w->where('id', $params['subcat']));
-                    } elseif (!empty($params['cat'])) {
-                        $q->whereHas('categories', fn($w) => $w->where('id', $params['cat']));
-                    }
-                }]);
+                        // Filtriraj na kontekst kategorije/podkategorije
+                        if (!empty($params['subcat'])) {
+                            $q->whereHas('categories', fn($w) => $w->where('id', $params['subcat']));
+                        } elseif (!empty($params['cat'])) {
+                            $q->whereHas('categories', fn($w) => $w->where('id', $params['cat']));
+                        }
+                    }]);
 
-            // Ako NEMA pretrage po autoru -> limitiraj na 15, dosljedno publisherima
-            if (empty($params['search_author'])) {
-                $builder->orderBy('title')->limit(15);
-            } else {
-                // uz pretragu možeš i dalje limitirati (npr. 50) ako želiš:
-                // $builder->orderBy('title')->limit(50);
-                $builder->orderBy('title');
-            }
+                // Ako NEMA pretrage po autoru -> limitiraj na 15, dosljedno publisherima
+                if (empty($params['search_author'])) {
+                    $builder->orderBy('title')->limit(15);
+                } else {
+                    // uz pretragu možeš i dalje limitirati (npr. 50) ako želiš:
+                    // $builder->orderBy('title')->limit(50);
+                    $builder->orderBy('title');
+                }
 
-            return response()->json(
-                $builder->get()
-                    ->filter(fn (Author $author) => Author::hasMeaningfulTitle($author->title))
-                    ->values()
-                    ->toArray()
-            );
+                return $builder->get()
+                        ->filter(fn (Author $author) => Author::hasMeaningfulTitle($author->title))
+                        ->values()
+                        ->toArray();
+            }));
         }
 
         // Featured fallback (izvan konteksta) – također filtrirani count + limit 15
@@ -525,21 +530,27 @@ class FilterController extends Controller
         $this->applyRequestedLocale($request);
 
         if ($request->has('params')) {
-            $params = $request->input('params');
+            $validated = $request->validate(['params' => 'present|array']);
+            $params = array_merge([
+                'ids' => '', 'group' => '', 'cat' => '', 'subcat' => '',
+                'author' => '', 'publisher' => '', 'search_author' => '', 'search_publisher' => '',
+            ], $validated['params']);
 
-            $query = (new Publisher())->filter($params)
-                ->basicData()
-                ->withCount(['products as products_count' => function ($q) use ($params) {
-                    $q->where('status', 1)->where('quantity', '>', 0);
+            return response()->json(app(CatalogFacetCache::class)->remember('publishers', $params, function () use ($params) {
+                $query = (new Publisher())->filter($params)
+                    ->basicData()
+                    ->withCount(['products as products_count' => function ($q) use ($params) {
+                        $q->where('status', 1)->where('quantity', '>', 0);
 
-                    if (!empty($params['subcat'])) {
-                        $q->whereHas('categories', fn($w) => $w->where('id', $params['subcat']));
-                    } elseif (!empty($params['cat'])) {
-                        $q->whereHas('categories', fn($w) => $w->where('id', $params['cat']));
-                    }
-                }]);
+                        if (!empty($params['subcat'])) {
+                            $q->whereHas('categories', fn($w) => $w->where('id', $params['subcat']));
+                        } elseif (!empty($params['cat'])) {
+                            $q->whereHas('categories', fn($w) => $w->where('id', $params['cat']));
+                        }
+                    }]);
 
-            return response()->json($query->get()->toArray());
+                return $query->get()->toArray();
+            }));
         }
 
         return response()->json(

@@ -1,3 +1,6 @@
+import { createSettingsLoader } from './settings-cache';
+const loadPublicSettings = createSettingsLoader(() => axios.get('settings/get').then(response => response.data));
+
 /* */
 let storage_cart = {
     name: 'sl_cart',
@@ -162,8 +165,7 @@ class AgService {
      * @returns {*}
      */
     getSettings() {
-        return axios.get('settings/get')
-        .then(response => { return response.data })
+        return loadPublicSettings()
         .catch(error => { return this.returnError(messages.error) })
     }
 

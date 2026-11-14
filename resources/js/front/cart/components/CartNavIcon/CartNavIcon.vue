@@ -144,7 +144,8 @@ export default {
             mobile: false,
             isOpen: false,
             previousBodyOverflow: '',
-            lastActiveElement: null
+            lastActiveElement: null,
+            cartRefreshTimer: null
         };
     },
 
@@ -221,13 +222,16 @@ export default {
         window.addEventListener('resize', this.updateMobileState);
 
         if (window.location.pathname === '/pregled') {
-            window.setInterval(this.checkCart, 15000);
+            this.cartRefreshTimer = window.setInterval(this.refreshVisibleCart, 60000);
+            document.addEventListener('visibilitychange', this.refreshVisibleCart);
         }
 
         document.addEventListener('keydown', this.handleKeydown);
     },
 
     beforeDestroy() {
+        window.clearInterval(this.cartRefreshTimer);
+        document.removeEventListener('visibilitychange', this.refreshVisibleCart);
         document.removeEventListener('keydown', this.handleKeydown);
         window.removeEventListener('resize', this.updateMobileState);
         if (this.isOpen) {
@@ -236,6 +240,10 @@ export default {
     },
 
     methods: {
+        refreshVisibleCart() {
+            if (document.visibilityState !== 'hidden') this.checkCart();
+        },
+
         handleTriggerClick(event) {
             if (window.innerWidth < 800) {
                 return;

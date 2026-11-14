@@ -358,7 +358,8 @@ FileETag None
   # Block high-volume AI crawlers before Laravel boots and opens a DB connection.
   # Meta's preview crawler (facebookexternalhit) remains allowed and is throttled
   # in Laravel; meta-externalagent is the separate AI-training crawler.
-  RewriteCond %{HTTP_USER_AGENT} (?:GPTBot|ClaudeBot|AionBot|meta-externalagent|ReflectionBot) [NC]
+  # Also reject the high-volume SEO/AI crawlers observed in the access logs.
+  RewriteCond %{HTTP_USER_AGENT} (?:ElevenlabsCrawler|AhrefsBot|QlyzeBot|SemrushBot|GPTBot|ClaudeBot|AionBot|meta-externalagent|ReflectionBot) [NC]
   RewriteRule ^ - [F,L]
 
   # Start Google login only from the CSRF-protected form, before PHP boots.
