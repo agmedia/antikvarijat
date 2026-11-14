@@ -55,7 +55,7 @@ use App\Http\Controllers\Front\WishlistTrackingController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Back\Marketing\WishlistController;
 
-Route::get('/prijava/google', [GoogleLoginController::class, 'redirect'])
+Route::post('/prijava/google', [GoogleLoginController::class, 'redirect'])
     ->middleware('throttle:10,1')
     ->name('google.login.redirect');
 Route::get('/prijava/google/povratak', [GoogleLoginController::class, 'callback'])

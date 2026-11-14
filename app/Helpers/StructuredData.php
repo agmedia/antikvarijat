@@ -16,6 +16,7 @@ final class StructuredData
         | JSON_HEX_AMP
         | JSON_HEX_APOS
         | JSON_HEX_QUOT
+        | JSON_INVALID_UTF8_SUBSTITUTE
         | JSON_THROW_ON_ERROR;
 
     public static function siteGraph(

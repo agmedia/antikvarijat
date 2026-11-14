@@ -112,9 +112,9 @@ class AuthenticationTest extends TestCase
     {
         $admin = $this->createAdministrator();
 
-        $response = $this->actingAs($admin)->get(route('google.login.redirect', [
+        $response = $this->actingAs($admin)->post(route('google.login.redirect'), [
             'redirect' => route('moj-racun'),
-        ]));
+        ]);
 
         $response->assertRedirect(route('dashboard'));
     }
@@ -176,5 +176,48 @@ class AuthenticationTest extends TestCase
         ]);
 
         return $admin;
+    }
+
+    public function test_google_login_uses_a_post_form_instead_of_a_crawlable_link(): void
+    {
+        $this->configureGoogleLogin();
+
+        $response = $this->get('/login');
+
+        $response->assertOk();
+        $response->assertSee('id="google-login-form" method="POST" action="'.route('google.login.redirect').'"', false);
+        $response->assertSee('name="redirect" value="'.url('/login').'"', false);
+        $response->assertSee('form="google-login-form"', false);
+        $this->assertSame(['POST'], app('router')->getRoutes()->getByName('google.login.redirect')->methods());
+    }
+
+    public function test_google_login_post_preserves_return_url_state_nonce_and_pkce(): void
+    {
+        $this->configureGoogleLogin();
+
+        $response = $this->post(route('google.login.redirect'), [
+            'redirect' => url('/kosarica'),
+        ]);
+
+        $response->assertStatus(302);
+        $location = $response->headers->get('Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+
+        $this->assertSame('accounts.google.com', parse_url($location, PHP_URL_HOST));
+        $this->assertSame('test.apps.googleusercontent.com', $query['client_id']);
+        $this->assertSame('S256', $query['code_challenge_method']);
+        $this->assertSame(session('google_login_transaction.state'), $query['state']);
+        $this->assertSame(session('google_login_transaction.nonce'), $query['nonce']);
+        $this->assertNotEmpty($query['code_challenge']);
+        $this->assertSame(url('/kosarica'), session('google_login_transaction.redirect'));
+    }
+
+    private function configureGoogleLogin(): void
+    {
+        config([
+            'services.google_login.enabled' => true,
+            'services.google_login.client_id' => 'test.apps.googleusercontent.com',
+            'services.google_login.client_secret' => 'test-secret',
+        ]);
     }
 }

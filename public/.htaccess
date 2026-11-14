@@ -361,6 +361,12 @@ FileETag None
   RewriteCond %{HTTP_USER_AGENT} (?:GPTBot|ClaudeBot|AionBot|meta-externalagent|ReflectionBot) [NC]
   RewriteRule ^ - [F,L]
 
+  # Start Google login only from the CSRF-protected form, before PHP boots.
+  # THE_REQUEST survives the hosting provider's internal path rewrites.
+  RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$ [NC]
+  RewriteCond %{THE_REQUEST} \s/+prijava/google/?(?:\?[^[:space:]]*)?[[:space:]] [NC]
+  RewriteRule ^ - [F,L]
+
   # Handle Authorization Header
   RewriteCond %{HTTP:Authorization} .
   RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
@@ -484,6 +490,8 @@ Options -MultiViews
 # You can add custom pages to handle 500 or 403 pretty easily, if you like.
 # If you are hosting your site in subdirectory, adjust this accordingly
 #    e.g. ErrorDocument 404 /subdir/404.html
+# Keep denied requests out of inherited error-page rewrites and PHP.
+ErrorDocument 403 default
 ErrorDocument 404 /404.html
 
 # ----------------------------------------------------------------------

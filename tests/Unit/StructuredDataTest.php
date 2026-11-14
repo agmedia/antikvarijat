@@ -168,6 +168,41 @@ class StructuredDataTest extends TestCase
         );
     }
 
+    public function testInvalidUtf8InStructuredDataDoesNotBreakThePage(): void
+    {
+        $json = StructuredData::toJson([
+            '@graph' => [[
+                'name' => "Stara knjiga \xC5",
+                'description' => 'Čovjek, književnost i povijest',
+                'author' => ['name' => "Autor \xFF"],
+            ]],
+        ]);
+
+        $schema = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+
+        $this->assertSame("Stara knjiga \u{FFFD}", $schema['@graph'][0]['name']);
+        $this->assertSame('Čovjek, književnost i povijest', $schema['@graph'][0]['description']);
+        $this->assertSame("Autor \u{FFFD}", $schema['@graph'][0]['author']['name']);
+    }
+
+    public function testInvalidUtf8DoesNotDisableInlineScriptEscaping(): void
+    {
+        $json = StructuredData::toJson(['name' => "\xFF</script><script>alert(1)</script>"]);
+
+        $this->assertStringNotContainsString('</script>', $json);
+        $this->assertSame(
+            "\u{FFFD}</script><script>alert(1)</script>",
+            json_decode($json, true, 512, JSON_THROW_ON_ERROR)['name']
+        );
+    }
+
+    public function testOtherJsonEncodingErrorsAreStillReported(): void
+    {
+        $this->expectException(\JsonException::class);
+
+        StructuredData::toJson(['price' => NAN]);
+    }
+
     public function testBlogPostingConnectsTheArticleToTheCanonicalPageAndSiteEntities(): void
     {
         config(['app.url' => 'https://www.antikvarijat-biblos.hr/']);
