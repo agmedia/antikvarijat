@@ -106,6 +106,8 @@
                                     <div class="bg-faded-accent text-accent fs-sm rounded-1 py-1 px-2" v-if="!product.special">{{ product.main_price_text }}</div>
                                 </div>
 
+                                <div class="text-muted fs-xs mt-1 product-anchor-price" v-if="product.anchor_price_text">{{ product.anchor_price_text }}</div>
+
                                 <div class="d-flex flex-wrap justify-content-between align-items-center price-box mt-2" v-if="product.secondary_price">
                                     <div class="bg-faded-accent text-accent fs-sm rounded-1 py-1 px-2 text-decoration-line-through" v-if="product.special">{{ product.secondary_price_text }}</div>
                                     <div class="bg-faded-accent text-accent fs-sm rounded-1 py-1 px-2" v-if="product.special">{{ product.secondary_special_text }}</div>

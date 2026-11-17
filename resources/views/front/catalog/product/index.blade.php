@@ -218,6 +218,8 @@
                            @endif--}}
                        </div>
 
+                       @include('front.catalog.product.partials.anchor-price', ['product' => $prod])
+
                        @if($prod->secondary_price_text)
                            <div class="mb-3 mt-1">
                                @if ($prod->main_price > $prod->main_special)

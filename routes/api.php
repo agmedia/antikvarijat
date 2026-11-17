@@ -3,6 +3,11 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\WoltDriveWebhookController;
+use App\Http\Controllers\Api\PriceListCronController;
+
+Route::post('/cron/price-lists', PriceListCronController::class)
+    ->withoutMiddleware('throttle:api')->middleware('throttle:price-lists')
+    ->name('api.price-lists.cron');
 
 /*
 |--------------------------------------------------------------------------

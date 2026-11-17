@@ -51,9 +51,15 @@ use App\Http\Controllers\Front\GoogleLoginController;
 use App\Http\Controllers\Front\GiftVoucherController;
 use App\Http\Controllers\Front\ProductReviewController;
 use App\Http\Controllers\Front\VialibriFeedController;
+use App\Http\Controllers\Front\PriceListController;
 use App\Http\Controllers\Front\WishlistTrackingController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Back\Marketing\WishlistController;
+
+Route::get('/cjenici', [PriceListController::class, 'index'])->name('price-lists.index');
+Route::get('/cjenici/{date}.xml', [PriceListController::class, 'download'])
+    ->where('date', '\d{4}-\d{2}-\d{2}')->name('price-lists.download');
+Route::get('/en/price-lists', [PriceListController::class, 'index'])->name('en.price-lists.index');
 
 Route::post('/prijava/google', [GoogleLoginController::class, 'redirect'])
     ->middleware('throttle:10,1')

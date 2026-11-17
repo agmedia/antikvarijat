@@ -60,6 +60,7 @@
                         <div class="bg-faded-accent text-accent fs-sm rounded-1 py-1 px-2">{{ $product->main_price_text }}</div>
                     @endif
                 </div>
+                @include('front.catalog.product.partials.anchor-price', ['product' => $product])
                 @if($product->secondary_price_text)
                     <div class="d-flex flex-wrap justify-content-between align-items-center price-box mt-2">
                         @if ($product->main_price > $product->main_special)

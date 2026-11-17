@@ -51,6 +51,9 @@
                 <div class="btn-group dropdown d-block mx-auto mb-3">
                     <button class="btn btn-outline-dark border-dark dropdown-toggle" type="button" data-bs-toggle="dropdown">{{ __('front.footer.purchase_terms') }}</button>
                     <ul class="dropdown-menu my-1">
+                        @if (config('price_lists.enabled'))
+                            <li><a class="dropdown-item" href="{{ \App\Helpers\LocaleHelper::route('price-lists.index') }}">{{ $isEnglish ? 'Price lists' : 'Cjenici' }}</a></li>
+                        @endif
                         @foreach ($uvjeti_kupnje as $page)
                             <li><a class="dropdown-item" href="{{ \App\Helpers\LocaleHelper::route('catalog.route.page', ['page' => $page]) }}">{{ $page->title }}</a></li>
                         @endforeach
@@ -66,6 +69,9 @@
                 <div class="widget widget-links widget-dark pb-2">
                     <h3 class="widget-title text-dark">{{ __('front.footer.purchase_terms') }}</h3>
                     <ul class="widget-list">
+                        @if (config('price_lists.enabled'))
+                            <li class="widget-list-item"><a class="widget-list-link" href="{{ \App\Helpers\LocaleHelper::route('price-lists.index') }}">{{ $isEnglish ? 'Price lists' : 'Cjenici' }}</a></li>
+                        @endif
                         @foreach ($uvjeti_kupnje as $page)
                             <li class="widget-list-item"><a class="widget-list-link" href="{{ \App\Helpers\LocaleHelper::route('catalog.route.page', ['page' => $page]) }}">{{ $page->title }}</a></li>
                         @endforeach

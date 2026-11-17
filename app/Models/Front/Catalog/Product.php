@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use App\Models\ProductReview;
+use App\Models\ProductAnchorPrice;
 
 /**
  *
@@ -41,7 +42,7 @@ class Product extends Model
     /**
      * @var array
      */
-    protected $hidden = ['skl'];
+    protected $hidden = ['skl', 'anchorPrice'];
 
     /**
      * @var string[]
@@ -57,6 +58,7 @@ class Product extends Model
         'secondary_price_text',
         'secondary_special',
         'secondary_special_text',
+        'anchor_price_text',
     ];
 
     /**
@@ -71,6 +73,33 @@ class Product extends Model
     protected ?Category $resolvedCategory = null;
 
     protected ?Category $resolvedSubcategory = null;
+
+    protected static function booted()
+    {
+        static::addGlobalScope('anchor-price', function (Builder $query) {
+            if (config('price_lists.enabled')) {
+                // One indexed batch lookup per collection, never one query per tile.
+                $query->with('anchorPrice');
+            }
+        });
+    }
+
+    public function anchorPrice()
+    {
+        return $this->hasOne(ProductAnchorPrice::class, 'product_id');
+    }
+
+    public function getAnchorPriceTextAttribute(): ?string
+    {
+        if (! config('price_lists.enabled') || ! $this->relationLoaded('anchorPrice') || ! $this->anchorPrice) {
+            return null;
+        }
+        $anchor = $this->anchorPrice;
+        $date = Carbon::parse($anchor->reference_date)->format('d.m.Y.');
+        $amount = number_format((float) $anchor->price, 2, ',', '.') . ' €';
+
+        return (LocaleHelper::isEnglish() ? 'Price on ' : 'Cijena na ') . $date . ': ' . $amount;
+    }
 
 
     /**
