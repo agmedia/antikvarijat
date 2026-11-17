@@ -33,9 +33,11 @@ Kod je iza `PRICE_LISTS_ENABLED=false` dok se ne izvrši migracija i početno
 snimanje. Ne pokretati `migrate:fresh`, rollback ni masovni update cijena.
 
 1. Deployati commit na grani `newtemplate`, uključujući izgrađeni
-   `public/js/filter.js`, model `ProductAnchorPrice` i postojeći puni
-   `public/mix-manifest.json`. Za ponovnu izgradnju koristi se `npm run build:filter`;
+   `public/js/cart.js`, model `ProductAnchorPrice` i postojeći puni
+   `public/mix-manifest.json`. Za ponovnu izgradnju koristi se `npm run build:cart`;
    taj build čuva ostale stavke manifesta.
+   Kategorije koriste Vue komponente iz `cart.js`, koji montira glavni `#agapp`.
+   Izgradnja samog `filter.js` ne ažurira prikaz kategorija na shopu.
 2. Na produkciji pokrenuti samo novu migraciju:
 
    ```sh
@@ -100,7 +102,7 @@ osvježiti konfiguraciju i pauzirati EasyCron. Sačuvati tablice i generirane da
 
 ```sh
 php -d error_reporting=22527 vendor/bin/phpunit --filter 'PriceListsTest|PublicProductPriceTest|ProductDetailDataTest|CatalogFacetCacheTest|LocaleHelperTest|AssetTest'
-npm run build:filter
+npm run build:cart
 git diff --check
 ```
 
