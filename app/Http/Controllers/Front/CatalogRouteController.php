@@ -1026,6 +1026,7 @@ class CatalogRouteController extends Controller
                 'secondary_price_text' => $product->secondary_price_text,
                 'secondary_special' => $product->secondary_special,
                 'secondary_special_text' => $product->secondary_special_text,
+                'anchor_price_text' => $product->anchor_price_text,
                 'approved_reviews_count' => (int) ($product->approved_reviews_count ?? 0),
                 'approved_reviews_average' => round((float) ($product->approved_reviews_average ?? 0), 2),
                 'sales_badge_type' => $salesBadgeTypes->get((int) $product->id),

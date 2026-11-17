@@ -3,10 +3,14 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Front\PriceListController;
+use App\Http\Controllers\Front\CatalogRouteController;
+use App\Http\Controllers\Api\v2\FilterController;
 use App\Models\Front\Catalog\Product;
+use App\Services\ProductRecommendationService;
 use App\Services\PriceLists\PriceListService;
 use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -328,6 +332,101 @@ class PriceListsTest extends TestCase
         $product = simplexml_load_file($service->path($publication))->proizvodi->proizvod[0];
         $this->assertSame('10.00', (string) $product->cijena);
         $this->assertSame('10.00', (string) $product->sidrena_cijena);
+    }
+
+    /** @dataProvider catalogueLocales */
+    public function test_initial_and_filtered_catalogue_payloads_include_anchor_prices(string $locale, bool $enabled): void
+    {
+        config(['settings.pagination.front' => 2]);
+        app()->setLocale($locale);
+        Cache::forever('currency_main', (object) [
+            'code' => 'EUR', 'value' => 1, 'decimal_places' => 2,
+            'symbol_left' => '', 'symbol_right' => '€',
+        ]);
+        Cache::forever('currency_secondary', false);
+        $this->mock(ProductRecommendationService::class, function ($mock) {
+            $mock->shouldReceive('salesBadgeTypes')->andReturn(collect());
+        });
+        Schema::table('products', function (Blueprint $table) {
+            $table->unsignedBigInteger('author_id')->nullable();
+            foreach (['name_en', 'slug', 'slug_en', 'url_en', 'category_string', 'image'] as $column) {
+                $table->string($column)->nullable();
+            }
+            $table->timestamps();
+        });
+        Schema::create('authors', function (Blueprint $table) {
+            $table->id();
+            foreach (['title', 'title_en', 'slug', 'slug_en', 'url', 'url_en'] as $column) {
+                $table->string($column)->nullable();
+            }
+        });
+        Schema::table('publishers', function (Blueprint $table) {
+            foreach (['title_en', 'slug', 'slug_en', 'url', 'url_en'] as $column) {
+                $table->string($column)->nullable();
+            }
+        });
+        Schema::create('categories', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedInteger('parent_id')->default(0);
+            foreach (['title', 'title_en', 'group', 'slug', 'slug_en'] as $column) {
+                $table->string($column)->nullable();
+            }
+        });
+        Schema::create('product_category', function (Blueprint $table) {
+            $table->unsignedBigInteger('product_id');
+            $table->unsignedBigInteger('category_id');
+        });
+        Schema::create('product_reviews', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('product_id');
+            $table->string('status');
+            $table->unsignedTinyInteger('rating');
+        });
+        DB::table('categories')->insert([
+            'id' => 1, 'title' => 'Knjige', 'slug' => 'knjige', 'group' => 'Knjige',
+        ]);
+        foreach (range(1, 3) as $id) {
+            $this->product($id, ['price' => 20 + $id]);
+        }
+        app(PriceListService::class)->tick(true);
+        $this->product(4, ['price' => 40]); // Not captured yet: never invent an anchor.
+        DB::table('products')->where('id', 3)->update(['price' => 35]);
+        foreach (range(1, 4) as $id) {
+            DB::table('product_category')->insert(['product_id' => $id, 'category_id' => 1]);
+        }
+        config(['price_lists.enabled' => $enabled]);
+        $expectedPrefix = $locale === 'en' ? 'Price on ' : 'Cijena na ';
+        $controller = app(CatalogRouteController::class);
+        $resolve = new \ReflectionMethod($controller, 'resolveInitialProductsPaginator');
+        $resolve->setAccessible(true);
+        $map = new \ReflectionMethod($controller, 'mapProductsPaginator');
+        $map->setAccessible(true);
+        DB::enableQueryLog();
+        $paginator = $resolve->invoke($controller, new Request(['sort' => 'price_up']), 'Knjige');
+        $initial = $map->invoke($controller, $paginator);
+        $this->assertSame([1, 2], array_column($initial['data'], 'id'));
+        $this->assertSame($enabled ? $expectedPrefix . '16.11.2026.: 21,00 €' : null, $initial['data'][0]['anchor_price_text']);
+        $this->assertSame($enabled ? $expectedPrefix . '16.11.2026.: 22,00 €' : null, $initial['data'][1]['anchor_price_text']);
+        $this->assertCount($enabled ? 1 : 0, array_filter(DB::getQueryLog(), fn ($query) => strpos($query['query'], 'from "product_anchor_prices"') !== false));
+        DB::flushQueryLog();
+
+        app()->setLocale('hr');
+        $response = app(FilterController::class)->products(new Request([
+            'page' => 2,
+            'params' => ['cat' => 1, 'sort' => 'price_up', 'locale' => $locale],
+        ]), app(ProductRecommendationService::class))->getData(true);
+        $this->assertSame([3, 4], array_column($response['data'], 'id'));
+        $this->assertSame($enabled ? $expectedPrefix . '16.11.2026.: 23,00 €' : null, $response['data'][0]['anchor_price_text']);
+        $this->assertSame('35.00', $response['data'][0]['main_price']);
+        $this->assertArrayHasKey('anchor_price_text', $response['data'][1]);
+        $this->assertNull($response['data'][1]['anchor_price_text']);
+        $this->assertCount($enabled ? 1 : 0, array_filter(DB::getQueryLog(), fn ($query) => strpos($query['query'], 'from "product_anchor_prices"') !== false));
+        DB::disableQueryLog();
+    }
+
+    public static function catalogueLocales(): array
+    {
+        return [['hr', true], ['en', true], ['hr', false]];
     }
 
     private function product(int $id, array $attributes = []): void

@@ -392,6 +392,7 @@ class FilterController extends Controller
                 'secondary_price_text' => $this->resolveCurrencyPrice($secondaryCurrency, $product->price, true),
                 'secondary_special' => $this->resolveCurrencyPrice($secondaryCurrency, $effectiveSpecial),
                 'secondary_special_text' => $this->resolveCurrencyPrice($secondaryCurrency, $effectiveSpecial, true),
+                'anchor_price_text' => $product->anchor_price_text,
                 'approved_reviews_count' => (int) ($product->approved_reviews_count ?? 0),
                 'approved_reviews_average' => round((float) ($product->approved_reviews_average ?? 0), 2),
                 'sales_badge_type' => $salesBadgeTypes->get((int) $product->id),
