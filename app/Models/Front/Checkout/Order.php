@@ -8,7 +8,6 @@ use App\Models\Back\Orders\OrderHistory;
 use App\Models\Back\Orders\OrderProduct;
 use App\Models\Back\Orders\OrderTotal;
 use App\Models\Back\Settings\Settings;
-use App\Models\Front\Catalog\Product;
 use App\Services\GiftVoucherService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
@@ -286,13 +285,12 @@ class Order extends Model
                 continue;
             }
 
-            $discount = 0;
-            $price    = $item->price;
-
-            if ($this->checkSpecial($item->associatedModel)) {
-                $price    = $item->associatedModel->special;
-                $discount = Helper::calculateDiscount($item->price, $price);
-            }
+            // Persist the same calculation used by the cart subtotal/payment.
+            // Rechecking the promotion here can change prices after that snapshot.
+            $price = (float) $item->getPriceWithConditions(false);
+            $discount = (float) $item->price > 0 && $price < (float) $item->price
+                ? Helper::calculateDiscount((float) $item->price, $price)
+                : 0;
 
             OrderProduct::insert([
                 'order_id'   => $order_id,
@@ -302,7 +300,7 @@ class Order extends Model
                 'org_price'  => $item->price,
                 'discount'   => $discount ? number_format($discount, 2) : 0,
                 'price'      => $price,
-                'total'      => $item->quantity * $price,
+                'total'      => $item->getPriceSumWithConditions(false),
                 'created_at' => Carbon::now(),
                 'updated_at' => Carbon::now()
             ]);
@@ -383,33 +381,6 @@ class Order extends Model
         \App\Models\Back\Orders\Order::where('id', $order_id)->update([
             'total' => $this->order['cart']['total']
         ]);
-    }
-
-
-    /**
-     * @param Product $model
-     *
-     * @return bool
-     */
-    public function checkSpecial(Product $model): bool
-    {
-        if ($model->special) {
-            $from = now()->subDay();
-            $to = now()->addDay();
-
-            if ($model->special_from && $model->special_from != '0000-00-00 00:00:00') {
-                $from = Carbon::make($model->special_from);
-            }
-            if ($model->special_to && $model->special_to != '0000-00-00 00:00:00') {
-                $to = Carbon::make($model->special_to);
-            }
-
-            if ($from <= now() && now() <= $to) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
 

@@ -52,6 +52,7 @@ class AgCart extends Model
      */
     public function get()
     {
+        $this->refreshItemConditions();
         $detail_conditions = $this->setCartConditions();
         $eur = $this->getEur();
         $giftVouchers = app(GiftVoucherService::class);
@@ -489,6 +490,29 @@ class AgCart extends Model
 
 
     /**
+     * Re-evaluate dated promotions and coupons before calculating cart totals.
+     * Item conditions in the session otherwise outlive the promotion that made them.
+     */
+    private function refreshItemConditions(): void
+    {
+        $giftVouchers = app(GiftVoucherService::class);
+
+        foreach ($this->cart->getContent() as $item) {
+            if ($giftVouchers->isGiftVoucherItem($item)) {
+                continue;
+            }
+
+            $product = $item->associatedModel;
+            if ($product instanceof Product) {
+                $this->cart->update($item->id, [
+                    'conditions' => $this->structureCartItemConditions($product) ?: [],
+                ]);
+            }
+        }
+    }
+
+
+    /**
      * @param $product
      *
      * @return CartCondition|bool
@@ -496,12 +520,13 @@ class AgCart extends Model
      */
     private function structureCartItemConditions($product)
     {
-        // Ako artikl ima akciju.
-        if ($product->special()) {
+        $special = (float) $product->special();
+
+        if ($special < (float) $product->price) {
             return new CartCondition([
                 'name'  => 'Akcija',
                 'type'  => 'promo',
-                'value' => -($product->price - $product->special())
+                'value' => -($product->price - $special)
             ]);
         }
 
