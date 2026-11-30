@@ -3,7 +3,6 @@
     $isEnglish = \App\Helpers\LocaleHelper::isEnglish();
     $today = now()->toDateString();
     $showInterliberPromotion = ! $isEnglish && $today >= '2026-11-10' && $today <= '2026-11-15';
-    $showBoxNowPromotion = ! $isEnglish && $today <= '2026-12-01';
 @endphp
 @if (request()->routeIs(['index', 'en.index']))
     @section ( 'title', __('front.meta.default_title') )
@@ -108,22 +107,22 @@
                                         </div>
                                     </div>
                                 @endif
-                                @if ($showBoxNowPromotion)
+                                @if ($boxNowSlide)
                                     <div>
                                         <div class="row align-items-center">
                                             <div class="col-md-6 order-md-2">
                                                 <img class="d-block img-fluid mx-auto"
-                                                     src="{{ asset('media/img/box-now-besplatna-dostava.webp') }}"
+                                                     src="{{ asset('media/img/' . $boxNowSlide['image']) }}"
                                                      width="430"
                                                      height="430"
-                                                     alt="{{ __('front.home.boxnow_promotion_image_alt') }}"
+                                                     alt="{{ __($boxNowSlide['copy'] . 'image_alt') }}"
                                                      loading="eager"
                                                      decoding="async">
                                             </div>
                                             <div class="col-lg-5 col-md-6 offset-lg-1 order-md-1 pt-4 pb-md-4 text-center text-md-start">
-                                                <p class="fw-light h4 pb-1 from-top delay-1">{{ __('front.home.boxnow_promotion_eyebrow') }}</p>
-                                                <h2 class="display-6 from-bottom">{{ __('front.home.boxnow_promotion_title') }}</h2>
-                                                <p class="h5 fw-light pb-3 from-bottom delay-2">{{ __('front.home.boxnow_promotion_subtitle') }}</p>
+                                                <p class="fw-light h4 pb-1 from-top delay-1">{{ __($boxNowSlide['copy'] . 'eyebrow') }}</p>
+                                                <h2 class="display-6 from-bottom">{{ __($boxNowSlide['copy'] . 'title') }}</h2>
+                                                <p class="h5 fw-light pb-3 from-bottom delay-2">{{ __($boxNowSlide['copy'] . 'subtitle') }}</p>
 
                                                 <div class="d-table scale-up delay-4 mx-auto mx-md-0">
                                                     <a class="btn btn-primary btn-shadow" href="{{ url('knjige') }}">

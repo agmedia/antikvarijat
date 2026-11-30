@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Front;
 
 use App\Helpers\Helper;
+use App\Helpers\LocaleHelper;
 use App\Helpers\Njuskalo;
 use App\Helpers\Recaptcha;
 use App\Http\Controllers\Controller;
@@ -16,6 +17,8 @@ use App\Models\Front\Page;
 use App\Models\Sitemap;
 use App\Services\BookPurchaseContentService;
 use App\Services\NewsletterSignupGuard;
+use App\Services\Shipping\BoxNowDecemberRate;
+use App\Services\StorefrontSettings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -66,7 +69,29 @@ class HomeController extends Controller
         );
         $page->setAttribute('rendered_description', $renderedDescription);
 
-        return view('front.page', compact('page'));
+        return view('front.page', ['page' => $page, 'boxNowSlide' => $this->boxNowSlide()]);
+    }
+
+    private function boxNowSlide(): ?array
+    {
+        if (LocaleHelper::isEnglish()) {
+            return null;
+        }
+
+        if (! BoxNowDecemberRate::isDue()) {
+            return ['image' => 'box-now-besplatna-dostava.webp', 'copy' => 'front.home.boxnow_promotion_'];
+        }
+
+        if (Schema::hasTable('settings')) {
+            $settings = app(StorefrontSettings::class)->get();
+            $method = collect($settings['shipping.list.boxnow'] ?? [])->firstWhere('code', 'boxnow');
+
+            if (! empty($method['status']) && (float) data_get($method, 'data.price') === (float) BoxNowDecemberRate::PRICE) {
+                return ['image' => 'box-now-dostava-1-99.webp', 'copy' => 'front.home.boxnow_delivery_'];
+            }
+        }
+
+        return null;
     }
 
 

@@ -2,6 +2,7 @@
 
 namespace App\Models\Back\Settings;
 
+use App\Services\Shipping\BoxNowDecemberRate;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -52,6 +53,9 @@ class Settings extends Model
     public static function get(string $code, string $key)
     {
         $cacheKey = $code . '|' . $key;
+        if ($code === 'shipping' && $key === 'list.boxnow') {
+            $cacheKey .= '|' . BoxNowDecemberRate::applyIfDue();
+        }
 
         if (array_key_exists($cacheKey, static::$resolved)) {
             return static::$resolved[$cacheKey];
@@ -80,6 +84,9 @@ class Settings extends Model
     public static function getList(string $code, string $key = 'list.%', bool $only_active = true)
     {
         $cacheKey = implode('|', [$code, $key, (int) $only_active]);
+        if ($code === 'shipping') {
+            $cacheKey .= '|' . BoxNowDecemberRate::applyIfDue();
+        }
 
         if (array_key_exists($cacheKey, static::$resolvedLists)) {
             return static::$resolvedLists[$cacheKey];

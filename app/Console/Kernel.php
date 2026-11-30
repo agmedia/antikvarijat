@@ -2,6 +2,7 @@
 
 namespace App\Console;
 
+use App\Services\Shipping\BoxNowDecemberRate;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
 
@@ -22,6 +23,11 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule)
     {
+        $cutover = BoxNowDecemberRate::startsAt();
+        if (now()->between($cutover->subMinute()->startOfMinute(), $cutover->addMinutes(5))) {
+            $schedule->command('shipping:boxnow-december-rate --wait')->everyMinute()->runInBackground();
+        }
+
         // File-session directory scans must never run inside a storefront
         // request. One low-priority, rate-limited pass may take longer than the
         // interval on large directories; its OS lock prevents overlap too.

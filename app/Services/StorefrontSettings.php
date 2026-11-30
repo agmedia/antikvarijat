@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Back\Settings\Settings;
+use App\Services\Shipping\BoxNowDecemberRate;
 use Illuminate\Support\Facades\Cache;
 
 class StorefrontSettings
@@ -12,12 +13,16 @@ class StorefrontSettings
     public static function cacheKey(): string
     {
         // The two shops may share a Redis instance; never share their settings.
-        return self::CACHE_KEY.'.'.hash('sha256', (string) config('app.url'));
+        return self::CACHE_KEY.'.'.hash('sha256', (string) config('app.url'))
+            .(BoxNowDecemberRate::isDue() ? '.dec2026' : '');
     }
 
     public function get(): array
     {
-        return Cache::remember(self::cacheKey(), (int) config('storefront_performance.settings_ttl', 60), function () {
+        $cacheKey = self::cacheKey();
+        BoxNowDecemberRate::applyIfDue();
+
+        return Cache::remember($cacheKey, (int) config('storefront_performance.settings_ttl', 60), function () {
             $response = [];
             $settings = Settings::whereIn('code', ['currency', 'geo_zone', 'payment', 'shipping', 'tax'])
                 ->where(function ($query) {
