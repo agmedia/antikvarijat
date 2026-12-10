@@ -728,6 +728,7 @@ return [
         'order_customer_badge' => 'Narudžba je zaprimljena',
         'order_customer_title' => 'Hvala vam na narudžbi',
         'order_customer_intro' => 'Vaša narudžba uspješno je zaprimljena. U nastavku možete provjeriti sve podatke.',
+        'christmas_delivery_notice' => 'Zbog povećanog broja narudžbi uz božićni popust, molimo Vas za strpljenje – sve narudžbe stižu na vrijeme za pod bor, no najvjerojatnije ne baš kako je uobičajeno – za svega dan ili dva od narudžbe…',
         'abandoned_cart_subject_1' => 'Psst… nešto vas još čeka u košarici 📚',
         'abandoned_cart_subject_2' => 'Vaše knjige još uvijek čekaju 📖',
         'abandoned_cart_preheader_1' => 'Odabrane knjige ostale su u vašoj nedovršenoj košarici.',

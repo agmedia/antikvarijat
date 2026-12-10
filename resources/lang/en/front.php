@@ -758,6 +758,7 @@ return [
         'order_customer_badge' => 'Order received',
         'order_customer_title' => 'Thank you for your order',
         'order_customer_intro' => 'Your order was received successfully. You can review all details below.',
+        'christmas_delivery_notice' => 'With more orders coming in during our Christmas sale, we kindly ask for your patience. All orders will arrive in time to put under the Christmas tree, though delivery will likely take longer than the usual day or two…',
         'abandoned_cart_subject_1' => 'Psst… something is still waiting in your cart 📚',
         'abandoned_cart_subject_2' => 'Your books are still waiting 📖',
         'abandoned_cart_preheader_1' => 'The books you selected are still in your unfinished cart.',

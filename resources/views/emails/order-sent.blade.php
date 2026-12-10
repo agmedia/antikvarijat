@@ -7,6 +7,7 @@
     @php
         $paymentTitle = \App\Helpers\LocaleHelper::paymentTitle($order->payment_code, $order->payment_method);
         $shippingTitle = \App\Helpers\LocaleHelper::shippingTitle($order->shipping_code, $order->shipping_method);
+        $today = now('Europe/Zagreb')->toDateString();
     @endphp
 
     <div style="margin:0 0 14px;font-size:11px;line-height:16px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;color:#a17436;">
@@ -21,6 +22,11 @@
     <p style="margin:0 0 25px;font-size:15px;line-height:24px;color:#5e685f;">
         {{ __('front.email.order_customer_intro') }}
     </p>
+    @if ($today >= '2026-12-10' && $today < '2026-12-22')
+        <p style="margin:0 0 25px;font-size:15px;line-height:24px;color:#36463c;">
+            {{ __('front.email.christmas_delivery_notice') }}
+        </p>
+    @endif
 
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 26px;background:#193827;border-radius:9px;color:#fff;font-family:Arial,Helvetica,sans-serif;">
         <tr>
