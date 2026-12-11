@@ -469,7 +469,12 @@ class Action extends Model
                 'special_lock' => 0,
             ]);
 
-            $products = DB::table('products')->where('special_lock', 0);
+            // A leftover lock without a discounted price must not exclude a book.
+            $products = DB::table('products')->where(function ($query) {
+                $query->where('special_lock', 0)->orWhereNull('special_lock')
+                    ->orWhereNull('special')->orWhere('special', '<=', 0)
+                    ->orWhereColumn('special', '>=', 'price');
+            });
 
             if ($data['links']->first() !== 'all') {
                 $products->whereNotIn('publisher_id', $data['links']);

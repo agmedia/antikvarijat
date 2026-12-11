@@ -173,14 +173,17 @@ class AllProductsActionTest extends TestCase
         $this->createAction();
         $product = Product::findOrFail(1);
         $order = new Order(['cart' => ['items' => [
-            (object) [
+            new \Darryldecode\Cart\ItemCollection([
                 'id' => 1,
                 'name' => 'Knjiga',
                 'price' => 25,
                 'quantity' => 2,
                 'associatedModel' => $product,
                 'attributes' => [],
-            ],
+                'conditions' => new \Darryldecode\Cart\CartCondition([
+                    'name' => 'Akcija', 'type' => 'promo', 'value' => '-20%',
+                ]),
+            ], config('shopping_cart')),
         ]]]);
 
         $updateProducts = new ReflectionMethod(Order::class, 'updateProducts');
@@ -322,6 +325,74 @@ class AllProductsActionTest extends TestCase
             'percentage above one hundred' => ['P', 101],
             'negative fixed amount' => ['F', -1],
         ];
+    }
+
+    public function test_leftover_locks_without_discounted_prices_do_not_exclude_products(): void
+    {
+        foreach ([null, 0, 25] as $special) {
+            DB::table('products')->insert(['price' => 25, 'special' => $special, 'special_lock' => 1]);
+        }
+        $action = $this->createAction();
+        $this->assertSame(3, DB::table('products')->where('action_id', $action->id)->where('special', 20)->count());
+    }
+
+    public function test_new_and_edited_products_automatically_receive_the_active_action(): void
+    {
+        $action = $this->createAction();
+        $product = new \App\Models\Back\Catalog\Product\Product();
+        $product->price = 25;
+        $product->save();
+        $this->assertSame(20.0, (float) $product->fresh()->special);
+        $this->assertSame((int) $action->id, (int) $product->action_id);
+        $product->price = 50;
+        $product->save();
+        $this->assertSame(40.0, (float) $product->fresh()->special);
+    }
+
+    public function test_import_reconciliation_repairs_orphan_locks_and_is_idempotent(): void
+    {
+        $action = $this->createAction();
+        DB::table('products')->insert([
+            ['price' => 25, 'special' => null, 'special_lock' => 1],
+            ['price' => 25, 'special' => 15, 'special_lock' => 1],
+        ]);
+        $this->artisan('actions:sync-products')->expectsOutput('Updated products: 1')->assertExitCode(0);
+        $this->artisan('actions:sync-products')->expectsOutput('Updated products: 0')->assertExitCode(0);
+        $this->assertSame(1, DB::table('products')->where('action_id', $action->id)->where('special', 20)->count());
+        $this->assertSame(1, DB::table('products')->where('special_lock', 1)->where('special', 15)->count());
+    }
+
+    public function test_new_products_respect_dates_range_coupon_and_locked_prices(): void
+    {
+        $action = $this->createAction([
+            'min' => 15, 'max' => 40, 'coupon' => 'BOZIC',
+            'date_start' => '2026-11-10 00:00:00', 'date_end' => '2026-11-12 23:59:59',
+        ]);
+        $service = new \App\Services\ActiveProductAction();
+        $new = fn ($price = 25) => new \App\Models\Back\Catalog\Product\Product(['price' => $price, 'special' => null]);
+        $before = $new();
+        $service->apply($before);
+        $this->assertNull($before->special);
+        Carbon::setTestNow('2026-11-11 12:00:00');
+        $product = $new();
+        $product->save();
+        $front = Product::findOrFail($product->id);
+        $this->assertSame(25.0, (float) $front->special());
+        session([config('session.cart') . '_coupon' => 'BOZIC']);
+        $this->assertSame(20.0, (float) $front->special());
+        foreach ([15, 40] as $price) {
+            $outside = $new($price);
+            $service->apply($outside);
+            $this->assertNull($outside->special);
+        }
+        $locked = $new();
+        $locked->forceFill(['special' => 15, 'special_lock' => 1, 'action_id' => 99]);
+        $service->apply($locked);
+        $this->assertSame(15, $locked->special);
+        Carbon::setTestNow('2026-11-13 12:00:00');
+        $after = $new();
+        $service->apply($after);
+        $this->assertNull($after->special);
     }
 
     private function createAction(array $overrides = []): Action

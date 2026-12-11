@@ -29,6 +29,10 @@ class Product extends Model
 
     protected static function booted(): void
     {
+        static::saving(function (Product $product): void {
+            app(\App\Services\ActiveProductAction::class)->apply($product);
+        });
+
         static::deleting(function (Product $product): void {
             if (Schema::hasTable('product_translator')) {
                 $product->translators()->detach();

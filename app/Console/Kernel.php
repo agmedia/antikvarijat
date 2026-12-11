@@ -23,6 +23,8 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule)
     {
+        $schedule->command('actions:sync-products')->everyMinute()->withoutOverlapping(5);
+
         $cutover = BoxNowDecemberRate::startsAt();
         if (now()->between($cutover->subMinute()->startOfMinute(), $cutover->addMinutes(5))) {
             $schedule->command('shipping:boxnow-december-rate --wait')->everyMinute()->runInBackground();
