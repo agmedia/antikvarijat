@@ -71,6 +71,31 @@ class HomepageBoxNowPromotionTest extends TestCase
         $this->get('/en')->assertOk()->assertDontSee('box-now-dostava-1-99.webp');
     }
 
+    public function test_christmas_slide_precedes_box_now_only_during_the_croatian_campaign(): void
+    {
+        $this->artisan('shipping:boxnow-december-rate --arm')->assertExitCode(0);
+        $poster = 'media/newsletters/bozic-2026/bozic-2026.jpg';
+        $this->assertFileExists(public_path($poster));
+
+        Carbon::setTestNow('2026-12-10 23:59:59');
+        $this->get('/')->assertOk()->assertDontSee($poster)->assertSee('BOX NOW dostava za 1,99 €');
+
+        foreach (['2026-12-11 00:00:00', '2026-12-21 23:59:59'] as $date) {
+            Carbon::setTestNow($date);
+            $this->get('/')->assertOk()->assertSee($poster)->assertSeeInOrder([
+                'Božićna akcija do 21. prosinca',
+                '20 % popusta na sve knjige u webshopu',
+                'href="' . url('knjige') . '"',
+                'BOX NOW dostava za 1,99 €',
+                'Hrvatska RARA',
+            ], false);
+        }
+
+        $this->get('/en')->assertOk()->assertDontSee($poster);
+        Carbon::setTestNow('2026-12-22 00:00:00');
+        $this->get('/')->assertOk()->assertDontSee($poster)->assertSee('BOX NOW dostava za 1,99 €');
+    }
+
     public function test_retry_after_a_later_admin_edit_preserves_it_and_removes_the_outdated_slide(): void
     {
         $this->artisan('shipping:boxnow-december-rate --arm')->assertExitCode(0);

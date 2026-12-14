@@ -3,6 +3,7 @@
     $isEnglish = \App\Helpers\LocaleHelper::isEnglish();
     $today = now()->toDateString();
     $showInterliberPromotion = ! $isEnglish && $today >= '2026-11-10' && $today <= '2026-11-15';
+    $showChristmasPromotion = ! $isEnglish && $today >= '2026-12-11' && $today < '2026-12-22';
 @endphp
 @if (request()->routeIs(['index', 'en.index']))
     @section ( 'title', __('front.meta.default_title') )
@@ -55,6 +56,18 @@
             outline: 2px solid #304536;
             outline-offset: 1px;
         }
+
+        @if ($showChristmasPromotion)
+        .home-hero-carousel .christmas-poster {
+            width: min(100%, 430px);
+            aspect-ratio: 1;
+            /* Extend only the poster's outermost pixels to fill the existing slide outline. */
+            border: 1px solid transparent;
+            border-image: url("{{ asset('media/newsletters/bozic-2026/bozic-2026.jpg') }}") 1 fill / 7%;
+            -webkit-mask: url("{{ asset('media/img/box-now-dostava-1-99.webp') }}") center / contain no-repeat;
+            mask: url("{{ asset('media/img/box-now-dostava-1-99.webp') }}") center / contain no-repeat;
+        }
+        @endif
     </style>
 @endpush
 
@@ -83,6 +96,23 @@
                         <div class="tns-carousel tns-nav-enabled home-hero-carousel">
                             <div class="tns-carousel-inner"
                                  data-carousel-options="{&quot;items&quot;:1,&quot;controls&quot;:false,&quot;autoplay&quot;:true,&quot;autoplayTimeout&quot;:5500,&quot;autoplayHoverPause&quot;:true,&quot;speed&quot;:800,&quot;mode&quot;:&quot;carousel&quot;,&quot;loop&quot;:false,&quot;rewind&quot;:true,&quot;nav&quot;:true,&quot;mouseDrag&quot;:true,&quot;autoplayButtonOutput&quot;:false}">
+                                @if ($showChristmasPromotion)
+                                    <div>
+                                        <div class="row align-items-center position-relative">
+                                            <div class="col-md-6 order-md-2">
+                                                <div class="christmas-poster mx-auto" aria-hidden="true"></div>
+                                            </div>
+                                            <div class="col-lg-5 col-md-6 offset-lg-1 order-md-1 pt-4 pb-md-4 text-center text-md-start">
+                                                <p class="fw-light h4 pb-1">{{ __('front.home.christmas_promotion_eyebrow') }}</p>
+                                                <h2 class="display-6" style="text-wrap: balance">{{ __('front.home.christmas_promotion_title') }}</h2>
+                                                <p class="h5 fw-light pb-3">{{ __('front.home.christmas_promotion_subtitle') }}</p>
+                                                <a class="btn btn-primary btn-shadow stretched-link" href="{{ url('knjige') }}">
+                                                    {{ __('front.home.christmas_promotion_cta') }}<i class="fa-solid fa-arrow-right ms-2 me-n1" aria-hidden="true"></i>
+                                                </a>
+                                            </div>
+                                        </div>
+                                    </div>
+                                @endif
                                 @if ($showInterliberPromotion)
                                     <div>
                                         <div class="row align-items-center">

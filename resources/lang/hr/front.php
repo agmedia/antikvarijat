@@ -389,6 +389,10 @@ return [
     ],
 
     'home' => [
+        'christmas_promotion_eyebrow' => 'Božićna akcija do 21. prosinca',
+        'christmas_promotion_title' => '20 % popusta na sve knjige u webshopu',
+        'christmas_promotion_subtitle' => 'Za poklone pod borom ili za vlastitu kolekciju.',
+        'christmas_promotion_cta' => 'Odaberite knjige',
         'interliber_promotion_eyebrow' => 'Interliber · 10.–15. studenoga',
         'interliber_promotion_title' => '20 % popusta na sve knjige',
         'interliber_promotion_subtitle' => 'U webshopu i u antikvarijatu Biblos.',
