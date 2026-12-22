@@ -1,5 +1,18 @@
 <?php
 
+use App\Http\Controllers\Api\Mobile\AvailabilityController;
+use App\Http\Controllers\Api\Mobile\BlogController;
+use App\Http\Controllers\Api\Mobile\BookDetailController;
+use App\Http\Controllers\Api\Mobile\BookListController;
+use App\Http\Controllers\Api\Mobile\CategoryController;
+use App\Http\Controllers\Api\Mobile\ContributorController;
+use App\Http\Controllers\Api\Mobile\HomeController;
+use App\Http\Controllers\Api\Mobile\InformationController;
+use App\Http\Controllers\Api\Mobile\LatestReviewsController;
+use App\Http\Controllers\Api\Mobile\ReviewController;
+use App\Http\Controllers\Api\Mobile\SubmitReviewController;
+use App\Http\Middleware\MobileJson;
+use App\Http\Middleware\SetLocale;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\WoltDriveWebhookController;
@@ -27,3 +40,31 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
 Route::post('/wolt-drive/webhook', WoltDriveWebhookController::class)
     ->middleware('throttle:120,1')
     ->name('api.wolt.webhook');
+
+Route::prefix('mobile')
+    ->withoutMiddleware('throttle:api')
+    ->middleware([MobileJson::class, 'throttle:60,1,mobile:', SetLocale::class])
+    ->name('api.mobile.')
+    ->group(function () {
+        Route::get('/home', HomeController::class)->name('home');
+        Route::get('/reviews', [LatestReviewsController::class, 'index'])->name('reviews.index');
+        Route::get('/reviews/latest', LatestReviewsController::class)->name('reviews.latest');
+        Route::get('/books', BookListController::class)->name('books');
+        Route::get('/books/{id}', BookDetailController::class)
+            ->where('id', '[0-9]{1,18}')->name('book');
+        Route::get('/books/{id}/reviews', [ReviewController::class, 'index'])
+            ->where('id', '[0-9]{1,18}')->name('reviews');
+        Route::post('/books/{id}/reviews', SubmitReviewController::class)
+            ->where('id', '[0-9]{1,18}')->name('reviews.store');
+        Route::get('/categories', CategoryController::class)->name('categories');
+        Route::get('/contributors', ContributorController::class)->name('contributors');
+        Route::get('/information/{slug}', InformationController::class)->name('information');
+        Route::get('/availability', AvailabilityController::class)->name('availability');
+        Route::get('/blog', [BlogController::class, 'index'])->name('blog');
+        Route::get('/blog/{id}', [BlogController::class, 'show'])
+            ->where('id', '[0-9]{1,18}')->name('post');
+
+        // Keep unknown mobile paths out of the storefront's generic catalogue route.
+        Route::get('/{mobilePath?}', static fn () => abort(404))
+            ->where('mobilePath', '.*')->name('not-found');
+    });

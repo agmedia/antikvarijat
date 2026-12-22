@@ -1,0 +1,13 @@
+{
+  "images": [
+    {
+      "filename": "karta_kapljica.png",
+      "idiom": "universal",
+      "scale": "1x"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}
