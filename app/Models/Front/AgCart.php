@@ -489,25 +489,46 @@ class AgCart extends Model
     }
 
 
-    /**
-     * Re-evaluate dated promotions and coupons before calculating cart totals.
-     * Item conditions in the session otherwise outlive the promotion that made them.
-     */
+    /** Refresh prices before shipping, coupons and the order use the cart subtotal. */
     private function refreshItemConditions(): void
     {
         $giftVouchers = app(GiftVoucherService::class);
+        $items = $this->cart->getContent()->filter(fn ($item) =>
+            ! $giftVouchers->isGiftVoucherItem($item) && $item->associatedModel instanceof Product
+        );
 
-        foreach ($this->cart->getContent() as $item) {
-            if ($giftVouchers->isGiftVoucherItem($item)) {
+        if ($items->isEmpty()) {
+            return;
+        }
+
+        // A session can predate the promotion itself, including its coupon rules.
+        $prices = Product::withoutGlobalScope('anchor-price')
+            ->with('action:id,status,coupon')
+            ->whereIn('id', $items->pluck('id'))
+            ->get(['id', 'price', 'special', 'special_from', 'special_to', 'action_id'])
+            ->keyBy('id');
+
+        foreach ($items as $item) {
+            $current = $prices->get($item->id);
+            if (! $current) {
+                // Stock validation handles deleted books before checkout.
                 continue;
             }
 
-            $product = $item->associatedModel;
-            if ($product instanceof Product) {
-                $this->cart->update($item->id, [
-                    'conditions' => $this->structureCartItemConditions($product) ?: [],
-                ]);
+            // Keep the display metadata and cached categories on the cart model.
+            $product = clone $item->associatedModel;
+            $product->forceFill($current->getAttributes());
+            $product->setRelation('action', $current->action)->makeHidden('action');
+            if (isset($product->dataLayer)) {
+                $product->dataLayer = TagManager::getGoogleProductDataLayer($product);
             }
+
+            $this->cart->update($item->id, [
+                'price' => $product->price,
+                'sec_price' => $product->secondary_price,
+                'associatedModel' => $product,
+                'conditions' => $this->structureCartItemConditions($product) ?: [],
+            ]);
         }
     }
 

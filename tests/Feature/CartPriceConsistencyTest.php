@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\Back\Catalog\Product\ProductAction;
 use App\Models\Front\AgCart;
 use App\Models\Front\Catalog\Product;
 use App\Models\Front\Checkout\Order;
@@ -59,6 +58,18 @@ class CartPriceConsistencyTest extends TestCase
             $table->string('group');
             $table->string('coupon')->nullable();
             $table->boolean('status')->default(true);
+        });
+        Schema::create('products', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->decimal('price', 15, 4);
+            $table->decimal('special', 15, 4)->nullable();
+            $table->unsignedBigInteger('action_id')->nullable();
+            $table->dateTime('special_from')->nullable();
+            $table->dateTime('special_to')->nullable();
+            $table->boolean('status')->default(true);
+            $table->unsignedInteger('quantity')->default(10);
+            $table->timestamps();
         });
         DB::table('orders')->insert(['id' => 1, 'total' => 0]);
     }
@@ -147,6 +158,7 @@ class CartPriceConsistencyTest extends TestCase
         $product = $this->addItem(1, 15, 12);
         $product->special_from = '2026-11-16 00:00:00';
         $product->special_to = '2026-11-17 00:00:00';
+        $product->save();
         $cart = new AgCart(self::CART_ID);
         $this->assertEquals(15, $cart->get()['total']);
 
@@ -155,6 +167,69 @@ class CartPriceConsistencyTest extends TestCase
         $this->assertEquals(12, $snapshot['total']);
         $this->persistSnapshot($snapshot);
         $this->assertStoredTotalsMatch(12);
+    }
+
+    public function test_new_catalogue_promotion_applies_to_books_added_before_and_after_activation(): void
+    {
+        $prices = [1 => 16, 2 => 22, 3 => 15, 4 => 22, 5 => 18];
+        foreach ($prices as $id => $price) {
+            DB::table('products')->insert(['id' => $id, 'name' => 'Knjiga ' . $id, 'price' => $price]);
+        }
+
+        $cart = new AgCart(self::CART_ID);
+        $this->addStoredItem(1);
+        $this->addStoredItem(2);
+        $this->assertEquals(38, $cart->get()['subtotal']);
+
+        $actionId = DB::table('product_actions')->insertGetId(['group' => 'all']);
+        DB::table('products')->update(['action_id' => $actionId, 'special' => DB::raw('ROUND(price * 0.8, 2)')]);
+        $this->addStoredItem(3);
+        $this->addStoredItem(4);
+        $this->addStoredItem(5);
+
+        $snapshot = $cart->get();
+        $this->assertEqualsWithDelta(74.40, $snapshot['subtotal'], 0.0001);
+        $this->assertEqualsWithDelta(74.40, $snapshot['total'], 0.0001);
+        $this->persistSnapshot($snapshot);
+        foreach ([1 => 12.80, 2 => 17.60, 3 => 12, 4 => 17.60, 5 => 14.40] as $id => $price) {
+            $this->assertDatabaseHas('order_products', [
+                'product_id' => $id, 'org_price' => $prices[$id], 'price' => $price, 'discount' => 20,
+            ]);
+        }
+        $this->assertStoredTotalsMatch(74.40);
+    }
+
+    public function test_removing_a_catalogue_promotion_clears_the_discount_on_an_existing_cart_item(): void
+    {
+        $this->addItem(1, 15, 12, -3);
+        $cart = new AgCart(self::CART_ID);
+        $this->assertEquals(12, $cart->get()['total']);
+
+        DB::table('products')->where('id', 1)->update([
+            'special' => null, 'special_from' => null, 'special_to' => null, 'action_id' => null,
+        ]);
+        $snapshot = $cart->get();
+        $this->assertFalse($snapshot['items']->get(1)->hasConditions());
+        $this->assertEquals(15, $snapshot['total']);
+        $this->persistSnapshot($snapshot);
+        $this->assertDatabaseHas('order_products', ['product_id' => 1, 'price' => 15, 'discount' => 0]);
+        $this->assertStoredTotalsMatch(15);
+    }
+
+    public function test_updated_base_price_and_discount_are_applied_together_without_changing_quantity(): void
+    {
+        $this->addItem(1, 15, 12, -3, 2);
+        $cart = new AgCart(self::CART_ID);
+        $this->assertEquals(24, $cart->get()['total']);
+
+        DB::table('products')->where('id', 1)->update(['price' => 10, 'special' => 8]);
+        $snapshot = $cart->get();
+        $this->assertEquals(16, $snapshot['total']);
+        $this->persistSnapshot($snapshot);
+        $this->assertDatabaseHas('order_products', [
+            'product_id' => 1, 'quantity' => 2, 'org_price' => 10, 'price' => 8, 'discount' => 20, 'total' => 16,
+        ]);
+        $this->assertStoredTotalsMatch(16);
     }
 
     public function test_fractional_prices_and_quantities_use_the_same_cart_calculation(): void
@@ -171,16 +246,22 @@ class CartPriceConsistencyTest extends TestCase
 
     private function addItem(int $id, float $price, float $special, ?float $discount = null, int $quantity = 1, ?string $coupon = null): Product
     {
-        $product = new Product();
-        $product->setAppends([]);
-        $product->forceFill([
+        $actionId = $coupon ? DB::table('product_actions')->insertGetId(['group' => 'all', 'coupon' => $coupon]) : null;
+        DB::table('products')->insert([
             'id' => $id, 'name' => 'Knjiga ' . $id, 'price' => $price, 'special' => $special,
+            'action_id' => $actionId,
             'special_from' => '2026-11-10 00:00:00', 'special_to' => '2026-11-16 00:00:00',
         ]);
-        $product->syncOriginal();
-        $product->setRelation('action', $coupon ? new ProductAction(['coupon' => $coupon, 'status' => 1]) : null);
+
+        return $this->addStoredItem($id, $discount, $quantity);
+    }
+
+    private function addStoredItem(int $id, ?float $discount = null, int $quantity = 1): Product
+    {
+        $product = Product::with('action')->findOrFail($id);
+        $product->setAppends([]);
         Cart::session(self::CART_ID)->add([
-            'id' => $id, 'name' => $product->name, 'price' => $price, 'quantity' => $quantity,
+            'id' => $id, 'name' => $product->name, 'price' => $product->price, 'quantity' => $quantity,
             'associatedModel' => $product,
             'conditions' => $discount === null ? [] : new CartCondition([
                 'name' => 'Akcija', 'type' => 'promo', 'value' => $discount,
