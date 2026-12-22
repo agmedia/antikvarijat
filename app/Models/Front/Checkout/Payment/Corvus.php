@@ -168,8 +168,8 @@ class Corvus
             return '';
         }
 
-        // A signed form is a payment capability. Issue it only after the web
-        // checkout owns the stock. Legacy orders before migration have no source.
+        // Sign only after the session, voucher and stock checks on the final POST.
+        // Legacy orders before migration have no source.
         if ($this->order->source === 'web' && !isset($options['best_before'])) {
             $data = ['action' => LocaleHelper::route('checkout.reserve'), 'reserve' => $this->order->id, 'fields' => []];
 

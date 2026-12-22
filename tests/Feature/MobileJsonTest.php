@@ -31,6 +31,28 @@ class MobileJsonTest extends MobileTestCase
             ->assertStatus(422)->assertJsonValidationErrors(['page']);
     }
 
+    public function test_private_http_is_rejected_before_dispatch_outside_tests(): void
+    {
+        $this->app->instance('env', 'production');
+        $request = Request::create('http://example.test/api/mobile/orders');
+        $request->headers->set('Accept-Language', 'en');
+        $response = (new MobileJson())->handle($request, fn () => $this->fail('Insecure request dispatched'));
+        $this->assertSame(403, $response->getStatusCode());
+        $this->assertSame('forbidden', $response->getData(true)['code']);
+        $this->assertSame('en', $response->headers->get('Content-Language'));
+        $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
+    }
+
+    public function test_mobile_rate_limit_returns_localized_json(): void
+    {
+        for ($i = 0; $i < 60; ++$i) {
+            $this->get('/api/mobile/unknown')->assertNotFound();
+        }
+        $this->get('/api/mobile/unknown', ['Accept-Language' => 'en'])
+            ->assertStatus(429)->assertHeader('Content-Language', 'en')
+            ->assertJson(['message' => 'Too many requests. Try again in a minute.']);
+    }
+
     public function test_existing_web_and_other_api_routes_do_not_use_the_mobile_middleware(): void
     {
         foreach (['/knjige/roman' => 'catalog.route', '/blog' => 'catalog.route.blog',

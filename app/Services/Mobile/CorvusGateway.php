@@ -141,6 +141,13 @@ class CorvusGateway
         return $attempt->environment === 'test' && $attempt->store_id === (string) config('mobile_corvus.test.store_id');
     }
 
+    public function canReconcileWeb(Order $order): bool
+    {
+        $merchant = (new Corvus($order))->statusMerchant();
+
+        return $this->hasCertificate(config('mobile_corvus.web.' . $merchant['environment'], []));
+    }
+
     // Called with the web order locked. An admin switching from one store
     // to another must not turn a successful transaction into "not found".
     public function bindWebReservation(Order $order): void

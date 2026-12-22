@@ -173,9 +173,17 @@ class CheckoutController extends Controller
                 $method = (new PaymentMethod())->find($order->payment_code);
                 abort_unless($method, 409);
                 app(GiftVoucherService::class)->assertReservedForPayment($order);
-                $stock->reserve($id);
-                $gateway->bindWebReservation($order);
-                $expires = $stock->expiresAt($id);
+                if ($gateway->canReconcileWeb($order)) {
+                    $stock->reserve($id);
+                    $gateway->bindWebReservation($order);
+                    $expires = $stock->expiresAt($id);
+                } else {
+                    // Without CPS an abandoned card payment cannot be distinguished
+                    // from a paid one. Never create an indefinite hold or bypass an existing one.
+                    abort_if($stock->expiresAt($id) !== null, 409);
+                    $stock->assertOrder($id, true);
+                    $expires = now()->addMinutes(min(15, max(1, (int) config('mobile.reservation_minutes', 10))));
+                }
                 if (!$expires || $expires->lte(now()->addSeconds(10))) {
                     throw new StockUnavailableException(__('front.checkout.stock_error'));
                 }

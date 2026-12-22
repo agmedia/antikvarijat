@@ -412,6 +412,56 @@ class MobileCorvusTest extends MobileTestCase
         Http::assertNothingSent();
     }
 
+    public function test_web_checkout_without_cps_checks_stock_and_signs_without_stranding_it(): void
+    {
+        Http::fake();
+        config(['mobile_corvus.web.test.certificate' => null]);
+        $order = Order::findOrFail(1);
+        $order->forceFill(['source' => 'web'])->save();
+        $post = fn () => $this->postJson(route('checkout.reserve'), ['order_id' => 1]);
+        $post()->assertNotFound();
+        $this->withSession(['checkout.order.id' => 1]);
+        $this->travelTo(now()->startOfMinute());
+        $post()->assertOk()->assertSee('name="signature"', false)
+            ->assertSee('name="best_before" value="' . now()->addMinutes(10)->timestamp . '"', false);
+        $this->assertDatabaseCount('checkout_reservations', 0);
+        DB::table('products')->update(['quantity' => 0]);
+        $post()->assertRedirect()->assertDontSee('name="signature"', false);
+        DB::table('products')->update(['quantity' => 1]);
+        app(CheckoutStockService::class)->reserve(1);
+        $post()->assertStatus(409)->assertDontSee('name="signature"', false);
+        $this->assertDatabaseCount('checkout_reservations', 1);
+        Http::assertNothingSent();
+        Mail::assertNothingSent();
+    }
+
+    public function test_web_wallet_without_cps_still_requires_a_signed_return(): void
+    {
+        Http::fake();
+        config(['mobile_corvus.web.test.certificate' => null]);
+        Settings::set('payment', 'list.corvus_wallets', [
+            'code' => 'corvus_wallets', 'title' => 'Wallet', 'sort_order' => 2, 'status' => true, 'data' => [],
+        ]);
+        $order = Order::findOrFail(1);
+        $order->forceFill(['source' => 'web', 'payment_code' => 'corvus_wallets'])->save();
+        $this->withSession(['checkout.order.id' => 1])->post(route('checkout.reserve'), ['order_id' => 1])
+            ->assertOk()->assertSee('https://wallet.test.corvuspay.com/checkout/', false)
+            ->assertSee('name="store_id" value="987"', false);
+        $this->assertDatabaseCount('checkout_reservations', 0);
+        $fields = ['order_number' => '1', 'response_code' => '0'];
+        $finish = fn ($params) => (new Corvus($order))->finishOrder($order->fresh(),
+            \Illuminate\Http\Request::create('/narudzba', 'GET', $params));
+        $this->assertFalse($finish($fields));
+        $this->assertDatabaseCount('order_transactions', 0);
+        $fields['signature'] = hash_hmac('sha256', 'order_number1response_code0', $this->secret);
+        $this->assertTrue($finish($fields));
+        $this->assertTrue($finish($fields));
+        $this->assertDatabaseCount('order_transactions', 1);
+        $this->assertDatabaseHas('order_transactions', ['success' => 1]);
+        Http::assertNothingSent();
+        Mail::assertNothingSent();
+    }
+
     public function test_web_form_and_reservation_route_do_not_accept_an_ios_order(): void
     {
         Http::fake();
