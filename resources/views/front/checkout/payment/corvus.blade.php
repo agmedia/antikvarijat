@@ -1,4 +1,8 @@
 <form id="payForm" name="pay" class="w-100 needs-validation" action="{{ $data['action'] }}" novalidate method="POST">
+    @if(isset($data['reserve']))
+        @csrf
+        <input type="hidden" name="order_id" value="{{ $data['reserve'] }}">
+    @endif
     @foreach ($data['fields'] as $name => $value)
         <input type="hidden" name="{{ $name }}" value="{{ $value }}">
     @endforeach

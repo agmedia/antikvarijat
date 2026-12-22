@@ -183,6 +183,8 @@ Route::middleware(['auth:sanctum', 'verified', 'no.customers'])->prefix('admin')
     // MARKETING
     Route::prefix('marketing')->group(function () {
         Route::middleware('not.editor')->group(function () {
+            require __DIR__.'/mobile-banners.php';
+            require __DIR__.'/mobile-push-admin.php';
             Route::get('poklon-bonovi', [AdminGiftVoucherController::class, 'index'])->name('gift-vouchers.index');
             Route::post('poklon-bonovi/{giftVoucher}/posalji-ponovno', [AdminGiftVoucherController::class, 'resend'])->name('gift-vouchers.resend');
             Route::patch('poklon-bonovi/{giftVoucher}/status', [AdminGiftVoucherController::class, 'toggle'])->name('gift-vouchers.toggle');
@@ -340,6 +342,7 @@ Route::post('/impersonacija/prekini', [UserImpersonationController::class, 'stop
  * CUSTOMER BACK ROUTES
  */
 Route::middleware(['auth:sanctum', 'verified', 'no.administrators'])->prefix('moj-racun')->group(function () {
+    require __DIR__.'/customer-favorites.php';
     Route::get('/', [CustomerController::class, 'index'])->name('moj-racun');
     Route::patch('/snimi/{user}', [CustomerController::class, 'save'])->name('moj-racun.snimi');
     Route::get('/narudzbe', [CustomerController::class, 'orders'])->name('moje-narudzbe');
@@ -349,6 +352,7 @@ Route::middleware(['auth:sanctum', 'verified', 'no.administrators'])->prefix('mo
 });
 
 Route::middleware(['auth:sanctum', 'verified', 'no.administrators'])->prefix('en/my-account')->as('en.')->group(function () {
+    require __DIR__.'/customer-favorites.php';
     Route::get('/', [CustomerController::class, 'index'])->name('moj-racun');
     Route::patch('/save/{user}', [CustomerController::class, 'save'])->name('moj-racun.snimi');
     Route::get('/orders', [CustomerController::class, 'orders'])->name('moje-narudzbe');
@@ -538,6 +542,7 @@ Route::get('/naplata', [CheckoutController::class, 'checkout'])->name('naplata')
 Route::get('/pregled', [CheckoutController::class, 'view'])
     ->block(60, 60)
     ->name('pregled');
+Route::post('/naplata/rezerviraj', [CheckoutController::class, 'reserve'])->block(30, 30)->middleware('throttle:10,1')->name('checkout.reserve');
 Route::get('/narudzba', [CheckoutController::class, 'order'])->name('checkout');
 Route::get('/uspjeh', [CheckoutController::class, 'success'])->name('checkout.success');
 Route::get('/greska', [CheckoutController::class, 'error'])->name('checkout.error');
@@ -594,6 +599,7 @@ Route::prefix('en')->as('en.')->group(function () {
     Route::get('/checkout/review', [CheckoutController::class, 'view'])
         ->block(60, 60)
         ->name('pregled');
+    Route::post('/checkout/reserve', [CheckoutController::class, 'reserve'])->block(30, 30)->middleware('throttle:10,1')->name('checkout.reserve');
     Route::get('/checkout/order', [CheckoutController::class, 'order'])->name('checkout');
     Route::get('/checkout/success', [CheckoutController::class, 'success'])->name('checkout.success');
     Route::get('/checkout/error', [CheckoutController::class, 'error'])->name('checkout.error');

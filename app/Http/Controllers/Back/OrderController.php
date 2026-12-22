@@ -14,6 +14,7 @@ use App\Models\Front\Checkout\Shipping\Gls;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Maatwebsite\Excel\Facades\Excel;
@@ -47,6 +48,7 @@ class OrderController extends Controller
         $perPage = (int) config('settings.pagination.back');
         $select = [
             'id',
+            'source',
             'created_at',
             'order_status_id',
             'payment_method',
@@ -79,7 +81,7 @@ class OrderController extends Controller
             $query->with('abandonedCartReminders');
         }
 
-        $hasActiveFilters = $request->filled('status')
+        $hasActiveFilters = $request->filled('status') || $request->filled('source')
             || $request->filled('dashboard_group')
             || $request->filled('search')
             || $request->filled('date_from')
@@ -232,7 +234,12 @@ class OrderController extends Controller
      */
     public function update(Request $request, Order $order)
     {
-        $updated = $order->validateRequest($request)->store($order->id);
+        $updated = DB::transaction(function () use ($request, $order) {
+            $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
+            $this->assertNoPaymentInProgress([$locked->id]);
+
+            return $locked->validateRequest($request)->store($locked->id);
+        });
 
         if ($updated) {
             // 1) Uzmi naslov dostave iz postavki za odabrani shipping code
@@ -285,14 +292,7 @@ class OrderController extends Controller
                 $updates['unfinished_at'] = now();
             }
 
-            $changedOrderIds = [];
-            foreach ($orders as $orderId) {
-                $orderId = (int) $orderId;
-
-                if ($this->changeOrderStatus($orderId, $statusId, $updates)) {
-                    $changedOrderIds[$orderId] = true;
-                }
-            }
+            $changedOrderIds = $this->changeOrderStatuses($orders, $statusId, $updates);
 
             $mailchimpOrders->markForSync($orders);
 
@@ -325,7 +325,7 @@ class OrderController extends Controller
                     $updates['unfinished_at'] = now();
                 }
 
-                $statusChanged = $this->changeOrderStatus($orderId, $statusId, $updates);
+                $statusChanged = isset($this->changeOrderStatuses([$orderId], $statusId, $updates)[$orderId]);
                 $mailchimpOrders->markForSync($orderId);
             }
 
@@ -386,6 +386,31 @@ class OrderController extends Controller
 
             return back()->with('error', 'Podsjetnik nije poslan: ' . $exception->getMessage());
         }
+    }
+
+    private function assertNoPaymentInProgress(array $ids): void
+    {
+        if (Schema::hasTable('checkout_reservations') && DB::table('checkout_reservations')
+            ->whereIn('order_id', $ids)->lockForUpdate()->first()) {
+            abort(409, 'Plaćanje je u tijeku. Prije izmjene narudžbe pričekajte provjeru naplate.');
+        }
+    }
+
+    private function changeOrderStatuses(array $ids, int $statusId, array $updates): array
+    {
+        // Lock the whole selection before any change, including bulk actions.
+        return DB::transaction(function () use ($ids, $statusId, $updates) {
+            $locked = Order::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->pluck('id')->all();
+            $this->assertNoPaymentInProgress($locked);
+            $changed = [];
+            foreach ($locked as $id) {
+                if ($this->changeOrderStatus($id, $statusId, $updates)) {
+                    $changed[$id] = true;
+                }
+            }
+
+            return $changed;
+        });
     }
 
     private function changeOrderStatus(int $orderId, int $statusId, array $updates): bool

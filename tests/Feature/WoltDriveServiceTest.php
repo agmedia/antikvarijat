@@ -199,6 +199,11 @@ class WoltDriveServiceTest extends TestCase
             return Http::response(['error_code' => 'UNEXPECTED'], 500);
         });
         $order = Order::findOrFail($this->createOrder([
+            'source' => 'ios',
+            'payment_fname' => 'Račun',
+            'payment_address' => 'Druga 2',
+            'payment_email' => 'billing@example.test',
+            'payment_phone' => '0913335555',
             'payment_method' => 'Pouzeće',
             'payment_code' => 'cod',
             'total' => 19.82,
@@ -219,6 +224,8 @@ class WoltDriveServiceTest extends TestCase
         $this->assertSame('completed', data_get($persisted->shipping_tracking_payload, '_wolt_create.state'));
         $this->assertTrue((bool) $persisted->printed);
 
+        Http::assertSent(fn (HttpRequest $request) => str_ends_with($request->url(), '/shipment-promises')
+            && $request['street'] === 'Ilica 1');
         Http::assertSent(function (HttpRequest $request) use ($order) {
             if (! str_ends_with($request->url(), '/deliveries')) {
                 return false;

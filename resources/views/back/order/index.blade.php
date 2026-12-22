@@ -119,7 +119,18 @@
                         </div>
                     </div>
 
-                    <div class="col-md-8 mb-2 admin-order-search-field">
+                    <div class="col-md-3 mb-2">
+                        <select name="source" class="form-control" aria-label="Izvor narudžbe">
+                            <option value="">Svi izvori</option>
+                            @foreach(\App\Models\Back\Orders\Order::SOURCES as $value => $label)
+                                <option value="{{ $value }}" {{ request('source') === $value ? 'selected' : '' }}>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                        @if(request()->filled('status'))
+                            <input type="hidden" name="status" value="{{ request('status') }}">
+                        @endif
+                    </div>
+                    <div class="col-md-5 mb-2 admin-order-search-field">
                         <div class="input-group">
                             <input type="search" class="form-control"
                                    name="search"
@@ -191,7 +202,7 @@
                                 </td>
                                 <td data-label="Narudžba" class="admin-order-number">
                                     <a class="font-w600" href="{{ route('orders.show', ['order' => $order]) }}">
-                                        <strong>#{{ $order->id }}</strong>
+                                        <strong>#{{ $order->id }}</strong> <span class="badge badge-light">{{ $order->source_label }}</span>
                                     </a>
                                     <small><i class="fa-duotone fa-calendar-days mr-1" aria-hidden="true"></i>{{ \Illuminate\Support\Carbon::make($order->created_at)->format('d.m.Y.') }}</small>
                                 </td>

@@ -59,7 +59,7 @@ class MobileBookDetailTest extends MobileTestCase
             ]);
         }
 
-        $this->getJson('/api/mobile/books/7')->assertOk()->assertExactJson([
+        $this->getJson('/api/mobile/books/7')->assertOk()->assertJsonMissing(['skl' => 123456])->assertJson([
             'book' => [
                 'id' => 7, 'title' => 'Naslov', 'author' => 'Robert',
                 'image' => 'https://covers.test/cover.webp',
@@ -100,6 +100,29 @@ class MobileBookDetailTest extends MobileTestCase
         config(['app.debug' => true]);
         $this->getJson('/api/mobile/books/8')->assertNotFound()
             ->assertExactJson(['message' => 'Traženi sadržaj nije pronađen.']);
+    }
+
+    public function test_pending_card_holds_reduce_available_quantity_without_breaking_detail_links(): void
+    {
+        Schema::create('orders', fn (Blueprint $table) => $table->id());
+        (require database_path('migrations/2026_12_22_110000_create_checkout_reservations.php'))->up();
+        $this->book(1, 'prva', ['quantity' => 3]);
+        $this->book(2, 'druga');
+        DB::table('checkout_reservations')->insert([
+            ['order_id' => 1, 'product_id' => 1, 'quantity' => 1, 'expires_at' => now()->subHour()],
+            ['order_id' => 2, 'product_id' => 1, 'quantity' => 2, 'expires_at' => now()->addMinute()],
+        ]);
+        $this->getJson('/api/mobile/books/1')->assertOk()->assertJsonPath('quantity', 0);
+        $this->getJson('/api/mobile/availability?ids=1,2')->assertOk()
+            ->assertJsonCount(1, 'items')->assertJsonPath('items.0.book.id', 2);
+
+        // The expired hold still counts until reconciliation resolves its payment.
+        DB::table('checkout_reservations')->where('order_id', 2)->delete();
+        $this->getJson('/api/mobile/books/1')->assertOk()->assertJsonPath('quantity', 2);
+        $this->getJson('/api/mobile/availability?ids=1,2')->assertOk()
+            ->assertJsonCount(2, 'items')->assertJsonPath('items.0.quantity', 2);
+        DB::table('checkout_reservations')->delete();
+        $this->getJson('/api/mobile/books/1')->assertOk()->assertJsonPath('quantity', 3);
     }
 
     public function test_biblos_links_become_available_books_in_text_order_without_raw_urls(): void
@@ -187,6 +210,25 @@ HTML;
         $this->getJson('/api/mobile/books/10')->assertOk()->assertJsonPath('moreByAuthor', []);
     }
 
+    public function test_english_specs_content_and_publication_fallback(): void
+    {
+        Schema::table('products', function (Blueprint $table) {
+            $table->string('description_en')->nullable();
+            $table->string('name_en')->nullable();
+        });
+        $this->book(1, 'prva', ['description' => '<p>Opis</p>', 'year' => '1990', 'binding' => 'Tvrdi']);
+        $headers = ['Accept-Language' => 'en'];
+        $this->getJson('/api/mobile/books/1', $headers)->assertOk()->assertHeader('Content-Language', 'en')
+            ->assertJsonPath('contentLanguage', 'hr')->assertJsonPath('book.title', 'Knjiga 1')
+            ->assertJsonPath('specs.0.key', 'year')->assertJsonPath('specs.0.label', 'Year of publication')
+            ->assertJsonPath('specs.1.key', 'binding')->assertJsonPath('specs.1.value', 'Hardcover')
+            ->assertJsonPath('richContent.0.text', 'Opis');
+        DB::table('products')->where('id', 1)->update(['description_en' => '<p><i>Description</i></p>']);
+        $this->getJson('/api/mobile/books/1', $headers)->assertOk()->assertJsonPath('contentLanguage', 'en')
+            ->assertJsonPath('description', 'Description')->assertJsonPath('richContent.0.runs.0.italic', true);
+        $this->getJson('/api/mobile/books/1')->assertHeader('Content-Language', 'hr')->assertJsonPath('description', 'Opis');
+    }
+
     private function book(int $id, string $slug, array $fields = []): void
     {
         DB::table('products')->insert($fields + [
@@ -210,14 +252,14 @@ HTML;
             'captured_at' => '2026-11-16 08:00:00', 'source' => 'baseline',
         ]);
 
-        $delivery = ['label' => 'Dostava', 'value' => 'Rok isporuke za ovaj artikl je 7 dana.'];
+        $delivery = ['key' => 'delivery', 'label' => 'Dostava', 'value' => 'Rok isporuke za ovaj artikl je 7 dana.'];
         $this->getJson('/api/mobile/books/8')->assertOk()->assertJsonPath('specs', [$delivery]);
 
         config(['price_lists.enabled' => true]);
         DB::enableQueryLog();
         $this->getJson('/api/mobile/books/8')->assertOk()
             ->assertJsonPath('book.priceCents', 2000)
-            ->assertJsonPath('specs', [$delivery, ['label' => 'Cijena na 16.11.2026.', 'value' => '22,50 €']]);
+            ->assertJsonPath('specs', [$delivery, ['key' => 'anchorPrice', 'label' => 'Cijena na 16.11.2026.', 'value' => '22,50 €']]);
         $this->assertCount(1, array_filter(DB::getQueryLog(), fn ($query) =>
             strpos($query['query'], 'from "product_anchor_prices"') !== false
         ));

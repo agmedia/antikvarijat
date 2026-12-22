@@ -20,7 +20,7 @@ return [
 
     'default' => env('APP_ENV') === 'production'
         ? env('CACHE_DRIVER', 'redis')
-        : 'file',
+        : (env('APP_ENV') === 'testing' ? 'array' : 'file'),
 
     /*
     |--------------------------------------------------------------------------

@@ -20,7 +20,7 @@ final class MobileReview
 
         return [
             'id' => (int) $review->id,
-            'name' => self::publicText($review->reviewer_name) ?: 'Čitatelj',
+            'name' => self::publicText($review->reviewer_name) ?: (app()->isLocale('en') ? 'Reader' : 'Čitatelj'),
             'rating' => $review->rating,
             'title' => $title === '' ? null : $title,
             'body' => self::publicText($review->body),

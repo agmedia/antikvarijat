@@ -82,6 +82,20 @@ class MobileCategoryTest extends MobileTestCase
         ]);
     }
 
+    public function test_language_changes_titles_but_never_paths_or_the_other_language_cache(): void
+    {
+        Schema::table('categories', function (Blueprint $table) {
+            $table->string('title_en');
+            $table->string('slug_en');
+        });
+        DB::table('categories')->insert(['title' => 'Povijest', 'title_en' => 'History', 'slug' => 'povijest', 'slug_en' => 'history']);
+        foreach (['hr', 'en', 'hr', 'en'] as $lang) {
+            $this->getJson('/api/mobile/categories', ['Accept-Language' => $lang])
+                ->assertHeader('Content-Language', $lang)->assertJsonPath('categories.0.path', 'knjige/povijest')
+                ->assertJsonPath('categories.0.title', $lang === 'hr' ? 'Povijest' : 'History');
+        }
+    }
+
     public function test_empty_menu_is_an_array(): void
     {
         $this->getJson('/api/mobile/categories')->assertOk()->assertExactJson(['categories' => []]);

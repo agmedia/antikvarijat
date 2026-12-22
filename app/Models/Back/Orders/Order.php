@@ -33,6 +33,15 @@ class Order extends Model
      */
     protected $guarded = ['id', 'created_at', 'updated_at'];
 
+    public const SOURCES = ['web' => 'Web', 'ios' => 'iOS', 'android' => 'Android'];
+
+    protected $hidden = ['mobile_key', 'mobile_token_hash', 'mobile_digest'];
+
+    public function getSourceLabelAttribute(): string
+    {
+        return self::SOURCES[$this->source] ?? 'Web';
+    }
+
     protected $casts = [
         'checkout_processed_at' => 'datetime',
         'unfinished_at' => 'datetime',
@@ -544,7 +553,7 @@ class Order extends Model
         $payment = Settings::get('payment', 'list.' . $this->request->payment)->first();
         $shipping = Settings::get('shipping', 'list.' . $this->request->shipping)->first();
 
-        $updated = $this->where('id', $id)->update([
+        $changes = [
             'payment_fname'    => $this->request->fname,
             'payment_lname'    => $this->request->lname,
             'payment_address'  => $this->request->address,
@@ -567,7 +576,18 @@ class Order extends Model
             'company'          => isset($this->request->company) ? $this->request->company : null,
             'oib'              => isset($this->request->oib) ? $this->request->oib : null,
             'updated_at'       => Carbon::now()
-        ]);
+        ];
+
+        // The legacy edit form submits only the delivery recipient. Mobile orders
+        // have a separate billing contact and R1 identity, even after an admin edit.
+        if (in_array($this->source, ['ios', 'android'], true)) {
+            foreach (['fname', 'lname', 'address', 'zip', 'city', 'state', 'phone', 'email'] as $field) {
+                unset($changes['payment_' . $field]);
+            }
+            unset($changes['company'], $changes['oib']);
+            $changes['shipping_state'] = $this->request->state;
+        }
+        $updated = $this->where('id', $id)->update($changes);
 
         if ($updated) {
             $order = $this->find($id);
@@ -619,6 +639,10 @@ class Order extends Model
 
         if ($request->input('dashboard_group') === 'sales') {
             $query->dashboardSales();
+        }
+
+        if (in_array($request->input('source'), array_keys(self::SOURCES), true)) {
+            $query->where('source', $request->input('source'));
         }
 
         // STATUS

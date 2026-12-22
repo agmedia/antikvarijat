@@ -157,15 +157,7 @@ class CustomerController extends Controller
 
     private function ordersForUserQuery(User $user)
     {
-        $email = mb_strtolower(trim((string) $user->email));
-
-        return Order::query()->where(function ($query) use ($user, $email) {
-            $query->where('user_id', $user->id);
-
-            if ($email !== '') {
-                $query->orWhereRaw('LOWER(payment_email) = ?', [$email]);
-            }
-        });
+        return app(\App\Services\Mobile\OrderAccess::class)->forUser($user);
     }
 
     private function reviewsForUserQuery(User $user)

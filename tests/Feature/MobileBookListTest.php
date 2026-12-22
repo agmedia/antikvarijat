@@ -9,6 +9,37 @@ use Illuminate\Support\Facades\Schema;
 
 class MobileBookListTest extends MobileCatalogueTestCase
 {
+    public function test_legacy_schema_without_isbn_still_supports_sku_relevance_and_price_filters(): void
+    {
+        DB::statement('ALTER TABLE products DROP COLUMN isbn');
+        $this->book(1, ['sku' => '123456']);
+        $this->book(2, ['name' => 'Druga knjiga']);
+        $this->assertSame([1], $this->ids(['q' => '123456', 'sort' => 'relevance', 'maxPrice' => 2000]));
+        $this->assertSame([2], $this->ids(['q' => 'Druga', 'sort' => 'relevance', 'maxPrice' => 2000]));
+    }
+
+    public function test_english_editorial_title_matches_saved_searches_and_ranks_first(): void
+    {
+        Schema::table('products', fn (Blueprint $table) => $table->string('name_en')->nullable());
+        $this->book(1, ['name' => 'Naslov', 'name_en' => 'Stories']);
+        $this->book(2, ['name' => 'Stories and more']);
+        $params = ['q' => 'stories', 'sort' => 'relevance', 'maxPrice' => 2000];
+        $this->assertSame([1, 2], $this->ids($params));
+        $this->getJson('/api/mobile/books?'.http_build_query($params), ['Accept-Language' => 'en'])
+            ->assertOk()->assertJsonPath('books.0.id', 1)->assertJsonPath('books.0.title', 'Stories');
+    }
+
+    public function test_relevance_prioritizes_isbn_then_exact_and_prefix_titles_with_price_filters(): void
+    {
+        $this->book(1, ['name' => 'Naslov', 'isbn' => '978-1234567890']);
+        $this->book(2, ['name' => '9781234567890']);
+        $this->book(3, ['name' => 'Naslov u nastavcima']);
+        $this->book(4, ['name' => 'Drugi naslov']);
+        $this->assertSame([1, 2], $this->ids(['q' => '9781234567890', 'sort' => 'relevance']));
+        $this->assertSame([1, 3, 4], $this->ids(['q' => 'naslov', 'sort' => 'relevance', 'maxPrice' => 2000]));
+        $this->assertSame([4, 3, 1], $this->ids(['q' => 'naslov', 'sort' => 'newest']));
+    }
+
     public function test_search_combines_croatian_titles_authors_and_identifiers_without_sql_wildcards(): void
     {
         $this->book(1, ['name' => 'Čudnovate zgode šegrta Hlapića', 'isbn' => '978-953-12-1234-5']);

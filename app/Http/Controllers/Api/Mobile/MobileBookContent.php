@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Api\Mobile;
 
-use DOMDocument;
+use App\Services\Mobile\RichContent;
 use DOMElement;
 use DOMNode;
 use DOMXPath;
@@ -21,9 +21,7 @@ final class MobileBookContent
             return [];
         }
 
-        $document = new DOMDocument();
-        $document->loadHTML('<?xml encoding="UTF-8"><body>' . str_replace("\0", '', $html) . '</body>',
-            LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        $document = RichContent::visibleDocument($html);
         $parser = new self();
         $parser->visit($document);
         $parser->flush('paragraph');
@@ -47,10 +45,6 @@ final class MobileBookContent
         }
 
         $tag = $node->nodeName;
-        if (in_array($tag, ['head', 'script', 'style', 'iframe', 'object', 'template', 'noscript', 'svg', 'form'], true)
-            || ($node instanceof DOMElement && $node->hasAttribute('hidden'))) {
-            return;
-        }
         if ($tag === 'br' || $tag === 'hr') {
             $this->flush($type);
             return;

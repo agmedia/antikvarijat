@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Api\Mobile;
 
+use App\Helpers\LocaleHelper;
+use App\Services\CheckoutStockService;
+use App\Services\Mobile\RichContent;
 use App\Http\Controllers\Controller;
 use App\Models\Front\Catalog\Author;
 use App\Models\Front\Catalog\Product;
@@ -26,16 +29,20 @@ final class BookDetailController extends Controller
         $book = MobileBook::card($product);
         $images = $product->images->pluck('image')
             ->filter()
-            ->map(fn ($path) => url(config('settings.images_domain') . ltrim($path, '/')))
+            ->map(fn ($path) => RichContent::url(config('settings.images_domain') . ltrim($path, '/')))
             ->prepend($book['image'])
             ->unique()
             ->values();
 
-        $description = (string) $product->description;
+        $description = (string) LocaleHelper::localizedField($product, 'description');
         $content = MobileBookContent::blocks($description);
+        $available = app(CheckoutStockService::class)->afterReservations([$id => (int) $product->quantity]);
 
         return response()->json([
             'book' => $book,
+            'webUrl' => $book['webUrl'],
+            'richContent' => RichContent::blocks($description),
+            'contentLanguage' => MobileContent::language($product),
             'authorId' => $product->author ? (int) $product->author->id : null,
             'publisherId' => $product->publisher ? (int) $product->publisher->id : null,
             'description' => $this->plainText($content),
@@ -44,7 +51,7 @@ final class BookDetailController extends Controller
             'moreByAuthor' => $this->moreByAuthor($product),
             'specs' => $this->specs($product),
             'images' => $images,
-            'quantity' => (int) $product->quantity,
+            'quantity' => $available[$id],
         ]);
     }
 
@@ -69,14 +76,9 @@ final class BookDetailController extends Controller
         }
 
         // Read anchor destinations and visible text in document order, never fetch a link.
-        $document = new \DOMDocument();
-        $document->loadHTML('<?xml encoding="UTF-8"><body>' . str_replace("\0", '', $html) . '</body>',
-            LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        $document = RichContent::visibleDocument($html);
         $xpath = new \DOMXPath($document);
-        $nodes = $xpath->query('(//a[@href] | //text()[not(ancestor::a[@href])])'
-            . '[not(ancestor-or-self::*[@hidden] or ancestor::head or ancestor::script or ancestor::style'
-            . ' or ancestor::iframe or ancestor::template or ancestor::form or ancestor::noscript'
-            . ' or ancestor::object or ancestor::svg)]');
+        $nodes = $xpath->query('//a[@href] | //text()[not(ancestor::a[@href])]');
         $paths = [];
         foreach ($nodes as $node) {
             if ($node instanceof \DOMElement) {
@@ -100,8 +102,8 @@ final class BookDetailController extends Controller
         $candidates = Product::withoutGlobalScope('anchor-price')
             ->whereIn('url', array_keys($paths))->orWhereIn('slug', array_values($paths))
             ->get(['id', 'url', 'slug']);
-        $exact = $candidates->groupBy('url');
-        $bySlug = $candidates->groupBy(fn (Product $book) => Str::before($book->url, '/') . '/' . $book->slug);
+        $exact = $candidates->groupBy(fn (Product $book) => $book->getRawOriginal('url'));
+        $bySlug = $candidates->groupBy(fn (Product $book) => Str::before($book->getRawOriginal('url'), '/') . '/' . $book->getRawOriginal('slug'));
         $ids = [];
         foreach ($paths as $path => $slug) {
             $matches = $exact->get($path);
@@ -161,6 +163,7 @@ final class BookDetailController extends Controller
             'pages' => $product->pages,
             'dimensions' => $product->dimensions,
             'script' => $product->letter,
+            'language' => $product->language,
             'condition' => $product->condition,
             'binding' => $product->binding,
             'ISBN' => $product->isbn,
@@ -175,21 +178,22 @@ final class BookDetailController extends Controller
             }
 
             $specs[] = [
-                'label' => $key === 'ISBN' ? $key : __('front.product.' . $key),
-                'value' => $key === 'dimensions' && !preg_match('/cm$/i', $value) ? $value . ' cm' : $value,
+                'key' => ['year_of_publication' => 'year', 'place_of_publication' => 'origin', 'ISBN' => 'isbn'][$key] ?? $key,
+                'label' => $key === 'ISBN' ? $key : ($key === 'language' ? (app()->isLocale('en') ? 'Language' : 'Jezik') : __('front.product.' . $key)),
+                'value' => $key === 'dimensions' && !preg_match('/cm$/i', $value) ? $value . ' cm' : LocaleHelper::localizedProductAttribute($key, $value),
             ];
         }
 
         if ($product->delivery_in_7_days ?? false) {
             $specs[] = [
-                'label' => __('front.checkout.shipping'),
+                'key' => 'delivery', 'label' => __('front.checkout.shipping'),
                 'value' => __('front.product.delivery_in_7_days_notice'),
             ];
         }
 
         if ($anchor = $product->anchor_price_text) {
             // Use the same dated label and amount as the storefront's anchor-price partial.
-            $specs[] = ['label' => Str::before($anchor, ': '), 'value' => Str::after($anchor, ': ')];
+            $specs[] = ['key' => 'anchorPrice', 'label' => Str::before($anchor, ': '), 'value' => Str::after($anchor, ': ')];
         }
 
         return $specs;

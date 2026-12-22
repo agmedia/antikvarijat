@@ -46,7 +46,7 @@ class MobileBlogTest extends MobileTestCase
             DB::table('pages')->insert(['id' => $id, 'title' => 'Privatno'] + $attributes);
             $this->getJson('/api/mobile/blog/' . $id)->assertNotFound();
         }
-        $this->getJson('/api/mobile/blog')->assertOk()->assertExactJson([
+        $this->getJson('/api/mobile/blog')->assertOk()->assertJson([
             'posts' => [[
                 'id' => 1,
                 'title' => 'Knjige & grafike',
@@ -56,7 +56,7 @@ class MobileBlogTest extends MobileTestCase
             ]],
             'hasMore' => false,
         ]);
-        $this->getJson('/api/mobile/blog/1')->assertOk()->assertExactJson([
+        $this->getJson('/api/mobile/blog/1')->assertOk()->assertJson([
             'title' => 'Knjige & grafike',
             'sections' => [
                 ['heading' => '', 'text' => 'Uvod u zbirku.'],
@@ -87,7 +87,7 @@ class MobileBlogTest extends MobileTestCase
         }
         $first = $this->getJson('/api/mobile/blog?page=1')->assertOk()->assertJsonPath('hasMore', true);
         $this->assertSame(range(10, 2), array_column($first->json('posts'), 'id'));
-        $this->getJson('/api/mobile/blog?page=2')->assertOk()->assertExactJson([
+        $this->getJson('/api/mobile/blog?page=2')->assertOk()->assertJson([
             'posts' => [['id' => 1, 'title' => 'Tekst 1', 'image' => null, 'excerpt' => '', 'date' => '02.01.2024.']],
             'hasMore' => false,
         ]);
@@ -102,7 +102,7 @@ class MobileBlogTest extends MobileTestCase
         DB::table('pages')->insert([
             'id' => 1, 'title' => 'Primjer', 'short_description' => 'Uvod.', 'description' => '<p>Uvod.</p><p>Tekst.</p>',
         ]);
-        $this->getJson('/api/mobile/blog/1')->assertOk()->assertExactJson([
+        $this->getJson('/api/mobile/blog/1')->assertOk()->assertJson([
             'title' => 'Primjer',
             'sections' => [['heading' => '', 'text' => "Uvod.\n\nTekst."]],
         ]);

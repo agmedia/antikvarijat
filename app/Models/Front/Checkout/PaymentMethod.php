@@ -43,7 +43,7 @@ class PaymentMethod
      */
     public function __construct(?string $code = null)
     {
-        $this->methods = $this->list();
+        $this->methods = collect($this->list());
         $this->response_methods = collect();
 
         if ($code) {
@@ -138,7 +138,7 @@ class PaymentMethod
         $geo = (new GeoZone())->findApplicableToAll();
 
         foreach ($this->methods as $method) {
-            if ($method->geo_zone == $geo->id || ! $method->geo_zone) {
+            if ($method->geo_zone == ($geo->id ?? 0) || ! $method->geo_zone) {
                 $this->response_methods->put($method->code, $method);
             }
         }
@@ -337,12 +337,7 @@ class PaymentMethod
         }
 
         if ($payment) {
-            $value = $payment->data->price;
-
-            if ($payment->code !== GiftVoucherService::PAYMENT_CODE
-                && $cart->getTotal() > config('settings.free_shipping')) {
-                $value = 0;
-            }
+            $value = self::fee($payment, $cart->getTotal());
 
             $condition = new \Darryldecode\Cart\CartCondition(array(
                 'name' => __('front.email.total_payment'),
@@ -357,5 +352,17 @@ class PaymentMethod
         }
 
         return $condition;
+    }
+
+    public static function fee(object $payment, float $subtotal): float
+    {
+        if ($payment->code !== GiftVoucherService::PAYMENT_CODE && $subtotal > config('settings.free_shipping')) {
+            return 0;
+        }
+
+        // Match AgCart::setCartConditions which tests a rounded whole-unit value.
+        $value = (float) ($payment->data->price ?? 0);
+
+        return round($value) > 0 ? $value : 0;
     }
 }

@@ -2,7 +2,9 @@
 
 namespace App\Models\Front\Checkout\Payment;
 
+use App\Helpers\LocaleHelper;
 use App\Models\Back\Orders\Order;
+use App\Services\CheckoutStockService;
 use App\Models\Back\Orders\Transaction;
 use App\Models\Back\Settings\Settings;
 use Carbon\Carbon;
@@ -129,6 +131,27 @@ class Corvus
         return Settings::get('payment', 'list.' . $settingsCode)->first();
     }
 
+    /** Match the credential selection used by the signed web form. */
+    public function statusMerchant(): array
+    {
+        $method = Settings::get('payment', 'list.' . $this->order->payment_code)->first();
+        $settings = $this->credentialSettings($method ?: $this->paymentSettingsForOrder($this->order));
+
+        return $this->effectiveCredentials($settings) + [
+            'environment' => $this->isTestMode($settings) ? 'test' : 'production',
+        ];
+    }
+
+    /** Only explicit card declines are final. Transport failures, timeouts,
+     * in-progress and unrecognized results require a subsequent CPS check. */
+    public static function isDefiniteDecline(string $code): bool
+    {
+        return in_array($code, [
+            '2', '100', '931', '1001', '1002', '1003', '1004', '1005', '1016',
+            '1032', '1050', '1054', '1055', '1056', '1804', '1806', '2000', '2010',
+        ], true);
+    }
+
     private function hiddenTabsFor(string $paymentCode): string
     {
         return self::HIDDEN_TABS[$paymentCode] ?? self::HIDDEN_TABS[self::CARD_PAYMENT_CODE];
@@ -141,10 +164,17 @@ class Corvus
      */
     public function resolveFormView(?Collection $payment_method = null, ?array $options = null)
     {
-        if (! $payment_method) {
+        if (! $payment_method || ($this->order->source ?? 'web') !== 'web') {
             return '';
         }
 
+        // A signed form is a payment capability. Issue it only after the web
+        // checkout owns the stock. Legacy orders before migration have no source.
+        if ($this->order->source === 'web' && !isset($options['best_before'])) {
+            $data = ['action' => LocaleHelper::route('checkout.reserve'), 'reserve' => $this->order->id, 'fields' => []];
+
+            return view('front.checkout.payment.corvus', compact('data'));
+        }
         $pm = $payment_method->first();
         $credentials = $this->credentialSettings($pm);
         $effectiveCredentials = $this->effectiveCredentials($credentials);
@@ -179,6 +209,10 @@ class Corvus
             $fields['payment_all'] = 'Y0299';
         }
 
+        if (isset($options['best_before'])) {
+            $fields['best_before'] = (string) $options['best_before'];
+            $fields['language'] = $this->order->locale === 'en' ? 'en' : 'hr';
+        }
         $secretKey = $effectiveCredentials['secret_key'];
         $fields['signature'] = $this->buildWalletSignature($fields, $secretKey);
 
@@ -187,7 +221,7 @@ class Corvus
             'fields' => $fields,
         ];
 
-        return view('front.checkout.payment.corvus', compact('data'));
+        return view(isset($options['best_before']) ? 'front.checkout.payment.forward-corvus' : 'front.checkout.payment.corvus', compact('data'));
     }
 
     /**
@@ -196,6 +230,9 @@ class Corvus
      */
     public function finishOrder(Order $order, Request $request): bool
     {
+        if (($order->source ?? 'web') !== 'web') {
+            return false;
+        }
         $orderNumber = $request->input('order_number') ?? $request->input('OrderNumber') ?? $order->id;
 
         if ((string) $orderNumber !== (string) $order->id) {
@@ -234,6 +271,10 @@ class Corvus
             ? ((string) $responseCode === '0')
             : (! empty($approvalCode));
 
+        if (!$isSuccess && (!empty($approvalCode) || !self::isDefiniteDecline((string) $responseCode))) {
+            return false;
+        }
+
         $statusId = $isSuccess
             ? config('settings.order.status.paid')
             : config('settings.order.status.declined');
@@ -264,7 +305,13 @@ class Corvus
             $paymentType
         ) {
             $lockedOrder = Order::query()->lockForUpdate()->findOrFail((int) $order->id);
+            if ($lockedOrder->checkout_processed_at || (int) $lockedOrder->order_status_id === (int) config('settings.order.status.paid')) {
+                return;
+            }
             $lockedOrder->update(['order_status_id' => $statusId]);
+            if (!$isSuccess) {
+                app(CheckoutStockService::class)->release((int) $lockedOrder->id);
+            }
 
             $transaction = Transaction::firstOrNew(['order_id' => $orderNumber]);
             $transaction->success = $isSuccess ? 1 : 0;
@@ -287,8 +334,7 @@ class Corvus
             'order_number' => $orderNumber,
             'success' => $isSuccess,
             'response_code' => $responseCode,
-            'approval_code' => $approvalCode,
-            'parameters' => array_keys($request->all()),
+            'approved' => !empty($approvalCode),
         ]);
 
         return $isSuccess;
@@ -372,7 +418,6 @@ class Corvus
             if (! $resp->ok()) {
                 Log::warning('Corvus status HTTP error', [
                     'status' => $resp->status(),
-                    'body' => $resp->body(),
                     'order_number' => $orderNumber,
                 ]);
 
@@ -384,7 +429,7 @@ class Corvus
             // parse XML
             $xml = @simplexml_load_string($raw);
             if ($xml === false) {
-                Log::warning('Corvus status XML parse failed', ['raw' => $raw]);
+                Log::warning('Corvus status XML parse failed', ['order_number' => $orderNumber]);
                 return ['ok' => false, 'error' => 'Invalid XML'];
             }
 
@@ -392,10 +437,10 @@ class Corvus
         } catch (\Throwable $e) {
             Log::error('Corvus status exception', [
                 'order_number' => $orderNumber,
-                'error' => $e->getMessage(),
+                'exception' => get_class($e),
             ]);
 
-            return ['ok' => false, 'error' => $e->getMessage()];
+            return ['ok' => false, 'error' => 'Status unavailable'];
         }
     }
 }

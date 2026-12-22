@@ -335,6 +335,30 @@ class GiftVoucherService
         $this->reserveRedemption($orderId, $orderData['cart'] ?? []);
     }
 
+    /** Caller holds the order lock, before handing out a card payment ID or signed form. */
+    public function assertReservedForPayment(Order $order): void
+    {
+        if (! $this->tablesAvailable()) {
+            return;
+        }
+
+        $discount = $order->totals()->where('code', 'gift_voucher')->value('value');
+        if ($discount === null) {
+            return;
+        }
+
+        $redemption = $order->giftVoucherRedemptions()
+            ->where('status', GiftVoucherRedemption::STATUS_RESERVED)
+            ->lockForUpdate()->first();
+        $voucher = $redemption ? $redemption->voucher()->lockForUpdate()->first() : null;
+        if (! $voucher || $voucher->isExpired()
+            || ! in_array($voucher->status, [GiftVoucher::STATUS_ACTIVE, GiftVoucher::STATUS_EXHAUSTED], true)
+            || ($redemption->reserved_until && $redemption->reserved_until->isPast())
+            || (int) round($redemption->amount * 100) !== (int) round(abs((float) $discount) * 100)) {
+            throw new GiftVoucherUnavailableException(__('front.gift_voucher.errors.unavailable'));
+        }
+    }
+
     public function completeCheckout(Order $order): void
     {
         if (! $this->tablesAvailable()) {
@@ -810,6 +834,10 @@ class GiftVoucherService
             ->whereNotNull('reserved_until')
             ->where('reserved_until', '<', now())
             ->when($excludedOrderId, fn ($query) => $query->where('order_id', '!=', $excludedOrderId))
+            // A card charge can still settle after the local deadline. The checkout
+            // reconciler releases the stock hold only after checking that outcome.
+            ->when(Schema::hasTable('checkout_reservations'), fn ($query) => $query
+                ->whereNotIn('order_id', DB::table('checkout_reservations')->select('order_id')))
             ->lockForUpdate()
             ->get();
 

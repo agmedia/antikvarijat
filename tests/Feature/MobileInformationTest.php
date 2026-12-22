@@ -45,7 +45,7 @@ class MobileInformationTest extends MobileTestCase
                 . '&lt;style&gt;skriveno&lt;/style&gt;',
         ]);
 
-        $this->getJson('/api/mobile/information/o-nama')->assertOk()->assertExactJson([
+        $this->getJson('/api/mobile/information/o-nama')->assertOk()->assertJson([
             'title' => 'O nama',
             'sections' => [
                 ['heading' => '', 'text' => 'Čitajte s nama.'],
@@ -86,7 +86,7 @@ class MobileInformationTest extends MobileTestCase
             DB::table('faq')->insert($data + ['title' => 'Dostava?', 'description' => '<p>Odgovor</p> https://example.test/']);
         }
 
-        $this->getJson('/api/mobile/information/faq')->assertOk()->assertExactJson([
+        $this->getJson('/api/mobile/information/faq')->assertOk()->assertJson([
             'title' => 'Česta pitanja',
             'sections' => [['heading' => 'Dostava?', 'text' => 'Odgovor']],
         ]);
@@ -94,12 +94,42 @@ class MobileInformationTest extends MobileTestCase
 
     public function test_book_purchase_uses_the_same_intro_as_the_croatian_shop(): void
     {
-        $this->getJson('/api/mobile/information/otkup-knjiga')->assertOk()->assertExactJson([
+        $this->getJson('/api/mobile/information/otkup-knjiga')->assertOk()->assertJson([
             'title' => __('front.book_purchase.title'),
             'sections' => [[
                 'heading' => __('front.book_purchase.section_title'),
                 'text' => __('front.book_purchase.intro_1') . "\n\n" . __('front.book_purchase.intro_2'),
             ]],
         ]);
+    }
+
+    public function test_english_delivery_faq_and_book_purchase_keep_locale_and_hide_private_content(): void
+    {
+        $headers = ['Accept-Language' => 'en'];
+        foreach (['pages', 'faq'] as $table) {
+            Schema::table($table, function (Blueprint $table) {
+                $table->text('description_en')->nullable();
+                $table->string('title_en')->nullable();
+            });
+        }
+        DB::table('pages')->insert([
+            'slug' => 'dostava', 'title' => 'Dostava', 'title_en' => 'Shipping',
+            'description' => '<p>Hrvatska</p><div hidden>private</div>',
+            'description_en' => '<p>Croatia<br>GLS</p><span style="display: none">private</span>',
+        ]);
+        $path = '/api/mobile/information/';
+        $this->getJson($path.'dostava', $headers)->assertHeader('Content-Language', 'en')
+            ->assertJsonPath('title', 'Shipping')->assertJsonPath('contentLanguage', 'en')
+            ->assertJsonPath('richContent.0.text', "Croatia\nGLS")->assertDontSee('private');
+        DB::table('pages')->update(['description_en' => null]);
+        $this->getJson($path.'dostava', $headers)->assertHeader('Content-Language', 'en')
+            ->assertJsonPath('contentLanguage', 'hr')->assertJsonPath('sections.0.text', 'Hrvatska')->assertDontSee('private');
+        DB::table('faq')->insert(['title' => 'Gdje?', 'title_en' => 'Where?', 'description' => 'Tu', 'description_en' => 'Here']);
+        $this->getJson($path.'faq', $headers)->assertJsonPath('contentLanguage', 'en')
+            ->assertJsonPath('sections.0.heading', 'Where?')->assertJsonPath('richContent.1.text', 'Here');
+        DB::table('faq')->insert(['title' => 'When?', 'description' => 'Now', 'lang' => 'en']);
+        $this->getJson($path.'faq', $headers)->assertJsonPath('sections.0.text', 'Now');
+        $this->getJson($path.'otkup-knjiga', $headers)->assertOk()->assertJsonPath('contentLanguage', 'en')
+            ->assertJsonPath('title', trans('front.book_purchase.title', [], 'en'));
     }
 }

@@ -19,6 +19,7 @@ class Kernel extends HttpKernel
         // \App\Http\Middleware\TrustHosts::class,
         \App\Http\Middleware\TrustProxies::class,
         \Fruitcake\Cors\HandleCors::class,
+        \App\Http\Middleware\MobileJson::class,
         \App\Http\Middleware\MeasureRequestPerformance::class,
         \App\Http\Middleware\LimitConcurrentDatabaseRequests::class,
         \App\Http\Middleware\UseStatelessCrawlerSessions::class,

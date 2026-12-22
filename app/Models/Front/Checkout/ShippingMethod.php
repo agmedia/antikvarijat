@@ -122,6 +122,7 @@ class ShippingMethod
                 'total' => (float) $cart->getTotal(),
                 'count' => (int) $cart->getTotalQuantity(),
                 'items' => $cart->getContent(),
+                'coupon' => (string) session(config('session.cart') . '_coupon', ''),
                 'payment_code' => (string) (CheckoutSession::getPayment() ?: ''),
             ];
 

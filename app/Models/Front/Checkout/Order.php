@@ -118,14 +118,14 @@ class Order extends Model
      *
      * @return bool
      */
-    public function createFrom(array $data = [])
+    public function createFrom(array $data = [], ?int $customerId = null, array $mobile = [])
     {
         if ( ! empty($data)) {
             $this->order = $data;
         }
 
         if ( ! empty($this->order) && isset($this->order['cart'])) {
-            $user_id = auth()->user() ? auth()->user()->id : 0;
+            $user_id = $customerId ?? (auth()->id() ?: 0);
 
             $orderData = [
                 'user_id'          => $user_id,
@@ -163,6 +163,18 @@ class Order extends Model
                 'created_at'       => Carbon::now(),
                 'updated_at'       => Carbon::now()
             ];
+
+            if ($mobile) {
+                $orderData['source'] = 'ios';
+                $orderData['mobile_key'] = $mobile['key'];
+                $orderData['mobile_digest'] = $mobile['digest'];
+                $orderData['mobile_token_hash'] = $mobile['tokenHash'];
+                $orderData['payment_installment'] = 0;
+                $orderData['tracking_code'] = '';
+                foreach (['fname', 'lname', 'address', 'zip', 'city', 'state', 'phone', 'email'] as $field) {
+                    $orderData['shipping_'.$field] = $this->order['shipping_address'][$field];
+                }
+            }
 
             if (Schema::hasColumn('orders', 'locale')) {
                 $orderData['locale'] = LocaleHelper::current();
@@ -250,16 +262,21 @@ class Order extends Model
 
         if ($orderExists) {
             DB::transaction(function () use ($data, $orderData) {
-                \App\Models\Back\Orders\Order::where('id', $data['id'])->update($orderData);
+                $existing = \App\Models\Back\Orders\Order::lockForUpdate()->findOrFail($data['id']);
+                if (($existing->source ?? 'web') !== 'web' || $existing->checkout_processed_at
+                    || app(\App\Services\CheckoutStockService::class)->expiresAt($existing->id)) {
+                    throw new \App\Exceptions\StockUnavailableException(__('front.checkout.stock_error'));
+                }
+                $existing->update($orderData);
 
-            if (auth()->check()) {
-                OrderHistory::where('order_id', $data['id'])->update([
-                    'user_id' => auth()->id(),
-                ]);
-            }
+                if (auth()->check()) {
+                    OrderHistory::where('order_id', $data['id'])->update([
+                        'user_id' => auth()->id(),
+                    ]);
+                }
 
-            $this->updateProducts($data['id']);
-            $this->updateTotal($data['id']);
+                $this->updateProducts($data['id']);
+                $this->updateTotal($data['id']);
                 app(GiftVoucherService::class)->syncOrder((int) $data['id'], $this->order);
             }, 3);
 

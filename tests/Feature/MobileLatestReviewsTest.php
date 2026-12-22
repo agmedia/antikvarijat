@@ -33,7 +33,7 @@ class MobileLatestReviewsTest extends MobileCatalogueTestCase
         $items = [[
             'book' => [
                 'id' => 1, 'title' => 'Knjiga 1', 'author' => 'Ivana Brlić-Mažuranić',
-                'image' => 'https://covers.test/books/1.webp', 'price' => '12,50 €',
+                'image' => 'https://covers.test/books/1.webp', 'webUrl' => 'https://www.antikvarijat-biblos.hr/knjige/roman/1', 'price' => '12,50 €',
                 'priceCents' => 1250, 'oldPrice' => '20,00 €',
             ],
             'review' => [

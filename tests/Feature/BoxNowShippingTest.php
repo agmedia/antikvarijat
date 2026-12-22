@@ -40,7 +40,12 @@ class BoxNowShippingTest extends TestCase
             return Http::response(['message' => 'Unexpected request'], 500);
         });
 
-        $orderId = $this->createOrder();
+        $orderId = $this->createOrder([
+            'source' => 'ios',
+            'payment_fname' => 'Račun',
+            'payment_email' => 'billing@example.test',
+            'payment_phone' => '0913335555',
+        ]);
         $response = $this->actingAs(User::factory()->create())
             ->postJson(route('api.order.send.gls'), ['order_id' => $orderId]);
 
@@ -60,6 +65,8 @@ class BoxNowShippingTest extends TestCase
             return $request->hasHeader('Authorization', 'Bearer boxnow-token')
                 && $request['orderNumber'] === (string) $orderId
                 && $request['destination']['locationId'] === 'LOCKER-987'
+                && $request['destination']['contactName'] === 'Test Kupac'
+                && $request['destination']['contactEmail'] === 'boxnow@example.test'
                 && $request['destination']['contactNumber'] === '+385912345678';
         });
         Mail::assertSent(ShippingTrackingAvailable::class, 1);

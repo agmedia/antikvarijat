@@ -153,6 +153,16 @@ class ProductDeliveryInSevenDaysTest extends TestCase
             $table->timestamps();
         });
 
+        // Saving a product checks for active catalogue-wide discounts.
+        Schema::create('product_actions', function (Blueprint $table): void {
+            $table->id();
+            $table->string('group');
+            $table->boolean('status');
+            $table->dateTime('date_start')->nullable();
+            $table->dateTime('date_end')->nullable();
+            $table->timestamps();
+        });
+
         Schema::create('products', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('author_id')->default(0);

@@ -53,15 +53,6 @@ class Gls
 
 
 
-            $state='';
-            foreach (Country::list() as $country) {
-                if ($country['name'] == $this->order['payment_state']) {
-                  $state = $country['iso_code_2'];
-                }
-            }
-
-
-
             $brojracuna = $this->order['id'];
 
             $parcels                 = [];
@@ -72,18 +63,7 @@ class Gls
             $parcel->CODReference    = $brojracuna;
              $parcel->Content = $brojracuna;
             $parcel->Count                    = 1;
-            $deliveryAddress                  = new StdClass();
-            $deliveryAddress->ContactEmail    = $this->order['payment_email'];
-            $deliveryAddress->ContactName     = $this->order['payment_fname'] . ' ' . $this->order['payment_lname'];
-            $deliveryAddress->ContactPhone    = $this->order['payment_phone'];
-            $deliveryAddress->Name            = $this->order['payment_fname'] . ' ' . $this->order['payment_lname'];
-            $deliveryAddress->Street          = $this->order['payment_address'];
-            $deliveryAddress->HouseNumber     = "";
-            $deliveryAddress->City            = $this->order['payment_city'];
-            $deliveryAddress->ZipCode         = $this->order['payment_zip'];
-            $deliveryAddress->CountryIsoCode  = $state;
-            $deliveryAddress->HouseNumberInfo = "";
-            $parcel->DeliveryAddress          = $deliveryAddress;
+            $parcel->DeliveryAddress          = $this->deliveryAddress();
             $pickupAddress                    = new StdClass();
             $pickupAddress->ContactName       = "Antikvarijat Biblos";
             $pickupAddress->ContactPhone      = "+385981629 74";
@@ -142,6 +122,27 @@ class Gls
         }
     }
 
+
+    public function deliveryAddress(): stdClass
+    {
+        $field = fn (string $key) => ($this->order['shipping_' . $key] ?? null)
+            ?: ($this->order['payment_' . $key] ?? '');
+        $country = Country::list()->firstWhere('name', $field('state'));
+        $name = trim($field('fname') . ' ' . $field('lname'));
+
+        return (object) [
+            'ContactEmail' => $field('email'),
+            'ContactName' => $name,
+            'ContactPhone' => $field('phone'),
+            'Name' => $name,
+            'Street' => $field('address'),
+            'HouseNumber' => '',
+            'City' => $field('city'),
+            'ZipCode' => $field('zip'),
+            'CountryIsoCode' => $country['iso_code_2'] ?? '',
+            'HouseNumberInfo' => '',
+        ];
+    }
 
     private function getTotal()
     {

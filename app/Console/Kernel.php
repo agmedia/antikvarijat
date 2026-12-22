@@ -23,6 +23,9 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule)
     {
+        $schedule->command('checkout:reconcile')->everyMinute()->runInBackground()->withoutOverlapping(10);
+        $schedule->command('mobile:check-orders')->everyFiveMinutes()->runInBackground()->withoutOverlapping(15);
+        $schedule->command('mobile:check-follows')->everyFiveMinutes()->runInBackground()->withoutOverlapping(15);
         $schedule->command('actions:sync-products')->everyMinute()->withoutOverlapping(5);
 
         $cutover = BoxNowDecemberRate::startsAt();

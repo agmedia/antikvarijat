@@ -141,7 +141,7 @@ final class SubmitReviewController extends Controller
             }
         }
 
-        throw ValidationException::withMessages(['code' => 'Kod nije ispravan ili je istekao.']);
+        throw ValidationException::withMessages(['code' => app()->isLocale('en') ? 'Invalid or expired code.' : 'Kod nije ispravan ili je istekao.']);
     }
 
     private function sendCode(string $email, string $code): void
@@ -149,6 +149,11 @@ final class SubmitReviewController extends Controller
         $message = new class extends Mailable {
             public function build(): self
             {
+                if (app()->isLocale('en')) {
+                    return $this->subject('Biblos – verify your email to post a review')
+                        ->html("<p>Enter <strong>{$this->viewData['code']}</strong> in the Biblos app.</p>"
+                            . '<p>This code expires in 10 minutes. Ignore this message if you did not request it.</p>');
+                }
                 return $this->subject('Biblos – potvrda e-mail adrese za komentar')
                     ->html("<p>U aplikaciju Biblos unesite kod <strong>{$this->viewData['code']}</strong>.</p>"
                         . '<p>Kod vrijedi 10 minuta. Ako niste zatražili kod, zanemarite ovu poruku.</p>');

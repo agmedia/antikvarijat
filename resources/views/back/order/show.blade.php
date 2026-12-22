@@ -12,7 +12,7 @@
             <div class="admin-page-heading">
                 <div>
                     <div class="admin-page-kicker"><i class="fa-duotone fa-receipt"></i> Narudžbe</div>
-                    <h1 class="admin-page-title">Narudžba #{{ $order->id }}</h1>
+                    <h1 class="admin-page-title">Narudžba #{{ $order->id }} <small>{{ $order->source_label }}</small></h1>
                     <div class="admin-inline-meta mt-2">
                         <span><i class="fa-regular fa-calendar"></i> {{ \Illuminate\Support\Carbon::make($order->created_at)->format('d.m.Y. H:i') }}</span>
                         <span class="badge badge-pill badge-{{ $order->status->color }}">{{ $order->status->title }}</span>
@@ -244,7 +244,7 @@
                             <span>{{ $order->shipping_address }}</span>
                             <span>{{ $order->shipping_zip }} {{ $order->shipping_city }}</span>
                             <span>{{ $order->shipping_state }}</span>
-                            @if($order->company || $order->oib)
+                            @if(!in_array($order->source, ['ios', 'android'], true) && ($order->company || $order->oib))
                                 <span class="admin-order-company">{{ $order->company }}{{ $order->company && $order->oib ? ' · ' : '' }}{{ $order->oib }}</span>
                             @endif
                             <span class="admin-order-contact"><i class="fa-duotone fa-phone"></i> {{ $order->shipping_phone }}</span>
@@ -273,6 +273,9 @@
             </div>
         </div>
         <!-- END Customer -->
+        @if(in_array($order->source, ['ios', 'android'], true))
+            @include('back.order.partials.mobile-billing')
+        @endif
 
         @php
             $trackingService = app(\App\Services\Shipping\OrderTrackingService::class);

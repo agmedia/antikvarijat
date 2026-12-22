@@ -94,6 +94,20 @@
                 </li>
 
                 @if(auth()->check() && ! auth()->user()->isEditor())
+                    @if(auth()->user()->isAdministrator() && optional(auth()->user()->details)->status)
+                        <li class="nav-main-item">
+                            <a class="nav-main-link{{ request()->routeIs('mobile-banners.*') ? ' active' : '' }}" href="{{ route('mobile-banners.index') }}">
+                                <i class="nav-main-link-icon fa-duotone fa-mobile-screen"></i>
+                                <span class="nav-main-link-name">Mobilni banneri</span>
+                            </a>
+                        </li>
+                        <li class="nav-main-item">
+                            <a class="nav-main-link{{ request()->routeIs('mobile-push.*') ? ' active' : '' }}" href="{{ route('mobile-push.index') }}">
+                                <i class="nav-main-link-icon fa-duotone fa-bell"></i>
+                                <span class="nav-main-link-name">Mobilne obavijesti</span>
+                            </a>
+                        </li>
+                    @endif
                     <li class="nav-main-item">
                         <a class="nav-main-link{{ request()->routeIs(['gift-vouchers.*']) ? ' active' : '' }}" href="{{ route('gift-vouchers.index') }}">
                             <i class="nav-main-link-icon fa-duotone fa-gift-card"></i>

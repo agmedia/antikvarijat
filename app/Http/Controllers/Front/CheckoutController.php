@@ -8,6 +8,8 @@ use App\Exceptions\GiftVoucherUnavailableException;
 use App\Exceptions\ShippingUnavailableException;
 use App\Exceptions\StockUnavailableException;
 use App\Services\CheckoutStockService;
+use App\Services\Mobile\CorvusGateway;
+use App\Models\Front\Checkout\Payment\Corvus;
 use Illuminate\Support\Facades\DB;
 use App\Http\Controllers\Controller;
 use App\Models\Back\Marketing\NewsletterSubscriber;
@@ -107,13 +109,19 @@ class CheckoutController extends Controller
             if (CheckoutSession::hasOrder()) {
                 $data['id'] = CheckoutSession::getOrder()['id'];
 
-                $order->updateData($data);
-                $order->setData($data['id']);
+                $existing = BackOrder::find($data['id']);
+                if (!$existing || $existing->checkout_processed_at || (int) $existing->order_status_id !== (int) config('settings.order.status.unfinished')) {
+                    CheckoutSession::forgetOrder();
+                    unset($data['id']);
+                    $order->createFrom($data);
+                } else {
+                    $order->updateData($data);
+                }
 
             } else {
                 $order->createFrom($data);
             }
-        } catch (GiftVoucherUnavailableException $exception) {
+        } catch (GiftVoucherUnavailableException | StockUnavailableException $exception) {
             return redirect(LocaleHelper::route('kosarica'))->with('error', $exception->getMessage());
         }
 
@@ -150,6 +158,36 @@ class CheckoutController extends Controller
     }
 
 
+    public function reserve(Request $request, CheckoutStockService $stock, CorvusGateway $gateway)
+    {
+        $id = (int) $request->input('order_id');
+        abort_unless($id > 0 && (int) data_get(CheckoutSession::getOrder(), 'id') === $id, 404);
+
+        try {
+            return DB::transaction(function () use ($id, $stock, $gateway) {
+                $order = BackOrder::lockForUpdate()->findOrFail($id);
+                abort_unless($order->source === 'web' && !$order->checkout_processed_at
+                    && (int) $order->order_status_id === (int) config('settings.order.status.unfinished')
+                    && in_array($order->payment_code, ['corvus', 'corvus_wallets'], true), 409);
+
+                $method = (new PaymentMethod())->find($order->payment_code);
+                abort_unless($method, 409);
+                app(GiftVoucherService::class)->assertReservedForPayment($order);
+                $stock->reserve($id);
+                $gateway->bindWebReservation($order);
+                $expires = $stock->expiresAt($id);
+                if (!$expires || $expires->lte(now()->addSeconds(10))) {
+                    throw new StockUnavailableException(__('front.checkout.stock_error'));
+                }
+
+                $view = (new Corvus($order))->resolveFormView(collect([$method]), ['best_before' => $expires->timestamp]);
+                return response($view)->header('Cache-Control', 'private, no-store');
+            }, 3);
+        } catch (StockUnavailableException | GiftVoucherUnavailableException $e) {
+            return redirect(LocaleHelper::route('kosarica'))->with('error', $e->getMessage());
+        }
+    }
+
     /**
      * @param Request $request
      *
@@ -157,12 +195,6 @@ class CheckoutController extends Controller
      */
     public function order(Request $request, CheckoutFinalizationService $finalizer)
     {
-        Log::info('Payment return hit', [
-            'method' => $request->method(),
-            'query'  => $request->query(),
-            'all'    => $request->all(),
-        ]);
-
         // Generic: try the common identifiers
         $orderNumber = $request->input('order_number')
             ?? $request->input('OrderNumber')
@@ -171,14 +203,14 @@ class CheckoutController extends Controller
         if (! $orderNumber) {
             // Ako neka druga metoda šalje drugi parametar, lako ga dodaš ovdje,
             // ali bez orderNumber nema smisla dalje.
-            Log::warning('Payment return without order identifier', ['all' => $request->all()]);
+            Log::warning('Payment return without order identifier');
             return redirect(LocaleHelper::route('checkout.error'));
         }
 
         try {
             return DB::transaction(function () use ($orderNumber, $request, $finalizer) {
                 $persisted = BackOrder::query()->where('id', $orderNumber)->lockForUpdate()->first();
-                if (! $persisted) {
+                if (! $persisted || ($persisted->source ?? 'web') !== 'web') {
                     return redirect(LocaleHelper::route('checkout.error'));
                 }
 
@@ -250,7 +282,7 @@ class CheckoutController extends Controller
 
         $order = \App\Models\Back\Orders\Order::where('id', $data['order']['id'])->first();
 
-        if ($order) {
+        if ($order && ($order->source ?? 'web') === 'web') {
             $failure = $this->finalizeSuccessfulOrder($order, $request, $finalizer);
             if ($failure) {
                 return $failure;
@@ -360,7 +392,7 @@ class CheckoutController extends Controller
         if ($orderId > 0) {
             $order = BackOrder::query()->find($orderId);
 
-            if ($order && in_array((int) $order->order_status_id, [
+            if ($order && ($order->source ?? 'web') === 'web' && in_array((int) $order->order_status_id, [
                 (int) config('settings.order.status.declined'),
                 (int) config('settings.order.status.canceled'),
             ], true)) {

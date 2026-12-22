@@ -52,7 +52,7 @@
                     <!-- Billing Address -->
                     <div class="block block-rounded">
                         <div class="block-header block-header-default">
-                            <h3 class="block-title">Kupac</h3>
+                            <h3 class="block-title">{{ isset($order) && in_array($order->source, ['ios', 'android'], true) ? 'Primatelj i adresa dostave' : 'Kupac' }}</h3>
                             <div class="block-options">
                                 @if (isset($order) && $order->user_id)
                                     <span class="small text-gray mr-3">Kupac je registriran</span><i class="fa fa-user text-success"></i>
@@ -106,6 +106,9 @@
                         </div>
                     </div>
                     <!-- END Billing Address -->
+                    @if(isset($order) && in_array($order->source, ['ios', 'android'], true))
+                        @include('back.order.partials.mobile-billing')
+                    @endif
                 </div>
                 <div class="col-sm-5">
                     <!-- Shipping -->

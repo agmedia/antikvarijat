@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class MobileAvailabilityTest extends MobileCatalogueTestCase
 {
@@ -46,14 +47,23 @@ class MobileAvailabilityTest extends MobileCatalogueTestCase
 
     public function test_up_to_sixty_ids_can_be_refreshed_in_one_read_only_batch(): void
     {
+        Schema::create('orders', fn ($table) => $table->id());
+        (require database_path('migrations/2026_12_22_110000_create_checkout_reservations.php'))->up();
         foreach (range(1, 60) as $id) {
-            $this->book($id);
+            $this->book($id, ['quantity' => 3]);
+            DB::table('checkout_reservations')->insert([
+                'order_id' => 10, 'product_id' => $id, 'quantity' => 2, 'expires_at' => now()->addMinute(),
+            ]);
         }
         DB::enableQueryLog();
-        $this->getJson('/api/mobile/availability?ids=' . implode(',', range(1, 60)))
+        $response = $this->getJson('/api/mobile/availability?ids=' . implode(',', range(1, 60)))
             ->assertOk()->assertJsonCount(60, 'items');
+        $this->assertSame(array_fill(0, 60, 1), array_column($response->json('items'), 'quantity'));
         $queries = DB::getQueryLog();
-        $this->assertLessThanOrEqual(3, count($queries));
+        // Three catalogue reads plus a schema check and one reservation lookup.
+        $this->assertLessThanOrEqual(5, count($queries));
+        $this->assertCount(1, array_filter($queries, fn ($query) => str_contains($query['query'], 'from "checkout_reservations"')));
+        $this->assertCount(1, array_filter($queries, fn ($query) => str_contains($query['query'], 'from "products"')));
         foreach ($queries as $query) {
             $this->assertStringStartsWith('select ', strtolower($query['query']));
         }

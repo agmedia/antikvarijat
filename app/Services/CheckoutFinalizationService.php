@@ -63,6 +63,7 @@ class CheckoutFinalizationService
             $this->giftVouchers->completeCheckout($persistedOrder);
             $this->notifications->enqueue($persistedOrder, $notificationKinds);
             $this->decreaseStock($persistedOrder);
+            app(CheckoutStockService::class)->release((int) $persistedOrder->id);
 
             return true;
         }, 3);
